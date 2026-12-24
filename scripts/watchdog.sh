@@ -25,13 +25,7 @@ source "${SCRIPT_DIR}/lib/notify.sh"
 load_env
 
 # Configurable paths (easily overridden in tests or non-root runs)
-if [[ -z "${WATCHDOG_STATE_DIR:-}" ]]; then
-  if [[ "$(id -u)" -eq 0 ]]; then
-    WATCHDOG_STATE_DIR="/var/lib/homelab-watchdog"
-  else
-    WATCHDOG_STATE_DIR="/tmp/homelab-watchdog"
-  fi
-fi
+WATCHDOG_STATE_DIR="$(resolve_watchdog_state_dir)"
 
 if [[ -z "${WATCHDOG_LOG_FILE:-}" ]]; then
   if [[ "$(id -u)" -eq 0 ]]; then
@@ -44,8 +38,52 @@ fi
 CRITICAL_CONTAINERS="${WATCHDOG_CRITICAL_CONTAINERS:-pihole caddy vaultwarden}"
 MAX_RETRIES="${WATCHDOG_MAX_RETRIES:-3}"
 COOLDOWN_SECONDS="${WATCHDOG_COOLDOWN_SECONDS:-1800}"
+RESPECT_MANUAL_STOP="${WATCHDOG_RESPECT_MANUAL_STOP:-true}"
 
 mkdir -p "${WATCHDOG_STATE_DIR}" "$(dirname "${WATCHDOG_LOG_FILE}")"
+
+is_critical_container() {
+  local target="$1"
+  local crit
+  for crit in ${CRITICAL_CONTAINERS}; do
+    [[ "${crit}" == "${target}" ]] && return 0
+  done
+  return 1
+}
+
+is_container_disabled() {
+  local target="$1"
+  # 1. Disabled via `./homelab.sh disable <app>` state file
+  if [[ -f "${WATCHDOG_STATE_DIR}/${target}.disabled" ]]; then
+    return 0
+  fi
+  # 2. Disabled via WATCHDOG_DISABLED_CONTAINERS in .env (comma or space separated)
+  if [[ -n "${WATCHDOG_DISABLED_CONTAINERS:-}" ]]; then
+    local normalized entry
+    normalized="${WATCHDOG_DISABLED_CONTAINERS//,/ }"
+    for entry in ${normalized}; do
+      [[ "${entry}" == "${target}" ]] && return 0
+    done
+  fi
+  return 1
+}
+
+is_clean_manual_stop() {
+  local name="$1"
+  local state="$2"
+  [[ "${RESPECT_MANUAL_STOP}" == "true" ]] || return 1
+  [[ "${state}" == "exited" ]] || return 1
+  # Critical core services are only skipped if explicitly disabled
+  if is_critical_container "${name}"; then
+    return 1
+  fi
+
+  local inspect_out exit_code oom_killed
+  inspect_out="$(docker inspect --format '{{.State.ExitCode}}|{{.State.OOMKilled}}' "${name}" 2>/dev/null || true)"
+  [[ -n "${inspect_out}" ]] || return 1
+  IFS='|' read -r exit_code oom_killed <<< "${inspect_out}"
+  [[ "${exit_code}" == "0" && "${oom_killed}" == "false" ]]
+}
 
 record_log() {
   local line
@@ -168,9 +206,18 @@ main() {
     while IFS='|' read -r name state status; do
       [[ -z "${name}" ]] && continue
 
+      if is_container_disabled "${name}"; then
+        log_info "Skipping disabled container '${name}' (intentionally turned off)."
+        rm -f "${WATCHDOG_STATE_DIR}/${name}.retries" "${WATCHDOG_STATE_DIR}/${name}.alerted"
+        continue
+      fi
+
       if [[ "${state}" == "running" && "${status,,}" != *"unhealthy"* ]]; then
         seen_healthy["${name}"]="true"
         # Clear any stale retry state once container is healthy again
+        rm -f "${WATCHDOG_STATE_DIR}/${name}.retries" "${WATCHDOG_STATE_DIR}/${name}.alerted"
+      elif is_clean_manual_stop "${name}" "${state}"; then
+        log_info "Skipping cleanly stopped container '${name}' (ExitCode=0; stopped manually via Dockge/docker)."
         rm -f "${WATCHDOG_STATE_DIR}/${name}.retries" "${WATCHDOG_STATE_DIR}/${name}.alerted"
       else
         overall_healthy="false"
@@ -179,8 +226,11 @@ main() {
     done <<< "${container_lines}"
   fi
 
-  # 3. Verify all critical containers are present and healthy
+  # 3. Verify all critical containers (unless explicitly disabled) are present and healthy
   for crit in ${CRITICAL_CONTAINERS}; do
+    if is_container_disabled "${crit}"; then
+      continue
+    fi
     if [[ "${seen_healthy[${crit}]:-false}" != "true" ]]; then
       record_log "WARN: Critical container '${crit}' is not currently healthy."
       overall_healthy="false"

@@ -1,9 +1,10 @@
 # =============================================================================
-# Applications Stack: Vaultwarden, Navidrome, Slskd, Syncthing
+# Applications Stack: Vaultwarden, Navidrome, Slskd, CrateDrop, Syncthing
 # =============================================================================
 # - Vaultwarden binds ONLY to 127.0.0.1 for `tailscale serve` HTTPS.
 # - Navidrome mounts the curated music library read-only (:ro).
 # - Slskd writes downloads to a separate staging inbox folder.
+# - CrateDrop fetches/splits/sanitizes albums and imports into music/library.
 # - Syncthing syncs ${DATA_ROOT}/sync with shared PUID/PGID permissions.
 # =============================================================================
 
@@ -78,6 +79,7 @@ services:
       SLSKD_REMOTE_CONFIGURATION: "true"
       SLSKD_USERNAME: ${SLSKD_WEB_USERNAME:-admin}
       SLSKD_PASSWORD: ${SLSKD_WEB_PASSWORD:?SLSKD_WEB_PASSWORD must be set in .env}
+      SLSKD_API_KEY: "role=Administrator;cidr=0.0.0.0/0,::/0;${SLSKD_API_KEY:?SLSKD_API_KEY must be set in .env}"
       SLSKD_SLSK_USERNAME: ${SLSKD_SOULSEEK_USERNAME:-}
       SLSKD_SLSK_PASSWORD: ${SLSKD_SOULSEEK_PASSWORD:-}
       SLSKD_SLSK_LISTEN_PORT: "50300"
@@ -98,6 +100,44 @@ services:
     labels:
       autoheal: "true"
       diun.enable: "true"
+      homelab.stack: "apps"
+    networks:
+      - homelab_net
+
+  cratedrop:
+    build: ../../services/cratedrop
+    image: homelab-cratedrop:local
+    container_name: cratedrop
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TZ:-UTC}
+      CRATEDROP_DATA_DIR: /data
+      CRATEDROP_STAGING_DIR: /staging
+      CRATEDROP_MUSIC_DIR: /music
+      CRATEDROP_INBOX_DIR: /inbox
+      YTDLP_COOKIES_FILE: /config/cookies.txt
+      NAVIDROME_URL: http://navidrome:4533
+      NAVIDROME_USER: ${NAVIDROME_USER:-}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      SLSKD_URL: http://slskd:5030
+      SLSKD_API_KEY: ${SLSKD_API_KEY:-}
+      COVER_MIN_SIZE: ${CRATEDROP_COVER_MIN_SIZE:-800}
+      LOW_BITRATE_WARN_KBPS: ${CRATEDROP_LOW_BITRATE_WARN_KBPS:-192}
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/cratedrop/data:/data
+      - ${APPDATA_ROOT:-/srv/appdata}/cratedrop/config:/config:ro
+      - ${DATA_ROOT:-/srv/data}/music/staging:/staging
+      - ${DATA_ROOT:-/srv/data}/music/library:/music
+      - ${DATA_ROOT:-/srv/data}/music/inbox:/inbox
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      autoheal: "true"
       homelab.stack: "apps"
     networks:
       - homelab_net

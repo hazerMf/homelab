@@ -46,11 +46,19 @@ To perform an **actual Vaultwarden restore** after a disaster:
 
 ---
 
-## 2. Crash-Recovery Watchdog Operations
+## 2. Crash-Recovery Watchdog & Turning Apps On/Off Independently
 
 - **Timer schedule:** Every 5 minutes (`homelab-watchdog.timer`).
 - **Manual pass:** `sudo ./homelab.sh watchdog`
 - **Logs:** `./homelab.sh logs watchdog` (stored at `/var/log/homelab-watchdog.log`).
+- **Turning individual apps OFF/ON without the watchdog fighting you:**
+  - **CLI (recommended — works for every app, survives reboots):**
+    ```bash
+    ./homelab.sh disable slskd cratedrop   # stops them & pauses watchdog for them
+    ./homelab.sh enable slskd cratedrop    # starts them & resumes watchdog
+    ```
+  - **Static `.env` list:** Set `WATCHDOG_DISABLED_CONTAINERS=slskd,cratedrop` in `.env`.
+  - **Dockge Web UI (`http://dockge.home.arpa`):** Stopping a non-critical app cleanly (`ExitCode=0`, not OOM-killed) is automatically respected by the watchdog when `WATCHDOG_RESPECT_MANUAL_STOP=true` (default). Real crashes (non-zero exit codes, OOM kills, or `unhealthy` checks) are still auto-restarted and alerted!
 - **Crash-loop protection:** If a container crashes more than `WATCHDOG_MAX_RETRIES` (default `3`) times within `WATCHDOG_COOLDOWN_SECONDS` (default `1800`s / 30 min), the watchdog stops restarting it and sends a `CRITICAL` alert so you can inspect the logs.
 - **Reset a paused container's retry counter** after fixing its config:
   ```bash
@@ -80,7 +88,20 @@ To perform an **actual Vaultwarden restore** after a disaster:
 
 ---
 
-## 4. Setting Up Samba NAS Access
+## 4. CrateDrop Music Workflow & Quality Tips
+
+- **Rebuilding CrateDrop after code edits:**
+  ```bash
+  ./homelab.sh up apps
+  ```
+  (`homelab.sh up` and `homelab.sh pull` automatically pass `--build` so local changes in `services/cratedrop/` are rebuilt cleanly.)
+- **Unlocking higher-bitrate / lossless URL downloads:** Place a Netscape-format `cookies.txt` at `${APPDATA_ROOT}/cratedrop/config/cookies.txt` (mounted read-only at `/config/cookies.txt`). CrateDrop detects it automatically—useful for Bandcamp purchased FLACs, YouTube Music Premium (256 kbps AAC), and SoundCloud Go+.
+- **Importing purchased FLAC ZIPs or `slskd` downloads:** Open `http://crate.home.arpa` → **Inbox & FLAC ZIP** tab to either stage a folder from `${DATA_ROOT}/music/inbox` or upload a `.zip` directly from your browser.
+- **Verifying Navidrome scan integration:** Check `http://crate.home.arpa/health` to confirm `navidrome_configured: true`, `slskd_configured: true`, and `ffmpeg_available: true`.
+
+---
+
+## 5. Setting Up Samba NAS Access
 
 After `sudo ./homelab.sh up`, create your SMB password once:
 ```bash

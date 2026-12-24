@@ -27,10 +27,12 @@ All routes below resolve via Pi-hole wildcard DNS (`address=/home.arpa/<SERVER_I
 |---|---|---|
 | `http://dash.home.arpa` (and `http://home.arpa`) | `homepage:3000` | Homepage |
 | `http://music.home.arpa` | `navidrome:4533` | Navidrome |
+| `http://crate.home.arpa` | `cratedrop:8000` | CrateDrop |
 | `http://slskd.home.arpa` | `slskd:5030` | Slskd |
 | `http://sync.home.arpa` | `syncthing:8384` | Syncthing |
 | `http://monitor.home.arpa` | `beszel:8090` | Beszel |
 | `http://kuma.home.arpa` | `uptime-kuma:3001` | Uptime Kuma |
+| `http://dockge.home.arpa` | `dockge:5001` | Dockge |
 | `http://pihole.home.arpa` | `pihole:80` | Pi-hole Admin |
 
 ---
@@ -40,5 +42,7 @@ All routes below resolve via Pi-hole wildcard DNS (`address=/home.arpa/<SERVER_I
 | Connection | Source → Target | Purpose |
 |---|---|---|
 | Unix Socket `/beszel_socket/beszel.sock` | `beszel` ↔ `beszel-agent` | Host & Docker metrics without opening a host TCP port |
+| HTTP `http://navidrome:4533/rest/startScan` | `cratedrop` → `navidrome` | Subsonic API scan trigger after album import |
+| HTTP `http://slskd:5030/api/v0/*` | `cratedrop` → `slskd` | Soulseek lossless FLAC album search & queue (`X-API-Key`) |
 | `/var/run/docker.sock` (`:ro`) | `homepage`, `uptime-kuma`, `diun`, `beszel-agent` | Read-only container inspection |
-| `/var/run/docker.sock` (`:rw`) | `autoheal` | Automatic restart of containers failing Docker `healthcheck` |
+| `/var/run/docker.sock` (`:rw`) | `autoheal`, `dockge` | Automatic restart of unhealthy containers (`autoheal`) and web stack management (`dockge`) |

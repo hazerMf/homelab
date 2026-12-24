@@ -1,0 +1,20 @@
+# Standalone CrateDrop Docker Compose
+# For full homelab deployment (with Pi-hole, Caddy, Navidrome, Slskd), use the
+# root repo's `sudo ./homelab.sh up` instead.
+services:
+  cratedrop:
+    build: .
+    container_name: cratedrop
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${CRATEDROP_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/data
+      - ./staging:/staging
+      - ${MUSIC_HOST_DIR:-./music}:/music
+      - ${INBOX_HOST_DIR:-./inbox}:/inbox
+      - ./config:/config:ro

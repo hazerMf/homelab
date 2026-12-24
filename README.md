@@ -40,10 +40,12 @@ What `sudo ./homelab.sh up` does automatically (and safely on re-runs):
 | **Homepage** | `http://dash.home.arpa` | Central dashboard & live container status |
 | **Vaultwarden** | `https://<machine>.<tailnet>.ts.net` | Password manager (free trusted HTTPS via Tailscale Serve) |
 | **Navidrome** | `http://music.home.arpa` | Music streaming server (Subsonic API) |
-| **Slskd** | `http://slskd.home.arpa` | Soulseek daemon (downloads to `music/inbox`) |
+| **CrateDrop** | `http://crate.home.arpa` | Album-first music fetcher, timestamp splitter & Subsonic tag sanitizer |
+| **Slskd** | `http://slskd.home.arpa` | Soulseek daemon (lossless FLAC search & downloads to `music/inbox`) |
 | **Syncthing** | `http://sync.home.arpa` | Continuous device folder sync |
 | **Beszel** | `http://monitor.home.arpa` | Lightweight host & Docker metrics (replaces Zabbix) |
 | **Uptime Kuma** | `http://kuma.home.arpa` | Service uptime tracking & alerting |
+| **Dockge** | `http://dockge.home.arpa` | Web UI to manage Compose stacks & toggle apps |
 | **Pi-hole v6** | `http://pihole.home.arpa` | Network-wide ad-blocking & `*.home.arpa` local DNS |
 | **DIUN** | *(background)* | Safe container image update notifications (replaces Watchtower) |
 | **Autoheal + Watchdog** | *(background)* | Automatic restart of crashed or frozen containers + alerts |
@@ -59,6 +61,8 @@ What `sudo ./homelab.sh up` does automatically (and safely on re-runs):
 | `./homelab.sh up <core\|apps\|ops>` | Start or recreate a single stack |
 | `./homelab.sh down [stack]` | Stop containers cleanly (preserves all data) |
 | `./homelab.sh restart [stack]` | Restart all stacks or one specific stack |
+| `./homelab.sh disable <app..>` | Stop one or more apps and pause watchdog auto-restart for them |
+| `./homelab.sh enable <app..>` | Start one or more apps and resume watchdog monitoring |
 | `./homelab.sh pull` | Pull updated images and recreate changed containers |
 | `./homelab.sh status` | Show container health, ports, and URLs |
 | `./homelab.sh doctor` | Run preflight & live health diagnostics |
@@ -82,7 +86,8 @@ What `sudo ./homelab.sh up` does automatically (and safely on re-runs):
    ```
 3. **Create your Vaultwarden account:** Temporarily set `VAULTWARDEN_SIGNUPS_ALLOWED=true` in `.env`, run `./homelab.sh up apps`, register your account at `https://<machine>.<tailnet>.ts.net`, then set `VAULTWARDEN_SIGNUPS_ALLOWED=false` and run `./homelab.sh up apps`.
 4. **Connect Beszel Agent:** Open `http://monitor.home.arpa`, click **Add System**, set Host/IP to `/beszel_socket/beszel.sock`, copy the public key into `BESZEL_AGENT_KEY` in `.env`, and run `./homelab.sh up ops`.
-5. **Configure Alerts & Off-site Backup:** Add a Discord/ntfy/Telegram webhook and an off-site `RESTIC_REPOSITORY` (e.g., Backblaze B2, `rclone`, or external USB drive) in `.env`, then verify with `sudo ./homelab.sh backup`.
+5. **Connect CrateDrop to Navidrome:** After creating your Navidrome admin account at `http://music.home.arpa`, add `NAVIDROME_USER` and `NAVIDROME_PASSWORD` to `.env` and run `./homelab.sh up apps` so CrateDrop automatically triggers library scans (`GET /rest/startScan`). Optionally drop a browser `cookies.txt` into `/srv/appdata/cratedrop/config/cookies.txt` for Bandcamp purchased FLACs or 256 kbps YouTube Music.
+6. **Configure Alerts & Off-site Backup:** Add a Discord/ntfy/Telegram webhook and an off-site `RESTIC_REPOSITORY` (e.g., Backblaze B2, `rclone`, or external USB drive) in `.env`, then verify with `sudo ./homelab.sh backup`.
 
 ---
 
@@ -96,8 +101,10 @@ homelab/
 ├── .env.example                # Documented configuration template
 ├── stacks/
 │   ├── core/                   # Pi-hole v6 + Caddy (HTTP *.home.arpa)
-│   ├── apps/                   # Vaultwarden, Navidrome, Slskd, Syncthing
-│   └── ops/                    # Beszel, Homepage, Uptime Kuma, DIUN, Autoheal
+│   ├── apps/                   # Vaultwarden, Navidrome, Slskd, CrateDrop, Syncthing
+│   └── ops/                    # Beszel, Homepage, Uptime Kuma, Dockge, DIUN, Autoheal
+├── services/
+│   └── cratedrop/              # Custom self-hosted FastAPI music fetcher & Subsonic sanitizer
 ├── scripts/                    # Modular host bootstrap, storage, Tailscale, watchdog, backup
 ├── systemd/                    # Systemd service & timer templates (watchdog + backup)
 ├── configs/samba/              # Samba NAS share template

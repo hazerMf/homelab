@@ -37,8 +37,10 @@ Commands:
   up [stack]       Full 1-command setup & start (or bring up one stack: core|apps|ops)
   down [stack]     Stop and remove containers cleanly (preserves all volumes/data)
   restart [stack]  Restart all stacks or one specific stack (core|apps|ops)
+  disable <app..>  Stop one or more apps and pause watchdog auto-restart for them
+  enable <app..>   Start one or more apps and resume watchdog monitoring for them
   pull             Pull latest container images and recreate changed containers
-  status           Show running containers, health, and local/Tailscale URLs
+  status           Show running containers, health, disabled apps, and URLs
   doctor           Run preflight diagnostics (ports, Docker, .env, storage, Tailscale)
   backup           Run an immediate encrypted Restic + Vaultwarden SQLite backup
   watchdog         Run one crash-recovery watchdog pass right now
@@ -76,10 +78,12 @@ print_summary() {
   printf '==================================================================\n'
   printf '  Dashboard (Homepage) : http://dash.%s\n' "${LOCAL_DOMAIN}"
   printf '  Navidrome (Music)    : http://music.%s\n' "${LOCAL_DOMAIN}"
+  printf '  CrateDrop (Fetcher)  : http://crate.%s\n' "${LOCAL_DOMAIN}"
   printf '  Slskd (Soulseek)     : http://slskd.%s\n' "${LOCAL_DOMAIN}"
   printf '  Syncthing            : http://sync.%s\n' "${LOCAL_DOMAIN}"
   printf '  Beszel (Metrics)     : http://monitor.%s\n' "${LOCAL_DOMAIN}"
   printf '  Uptime Kuma          : http://kuma.%s\n' "${LOCAL_DOMAIN}"
+  printf '  Dockge (Stacks UI)   : http://dockge.%s\n' "${LOCAL_DOMAIN}"
   printf '  Pi-hole Admin        : http://pihole.%s\n' "${LOCAL_DOMAIN}"
   printf '  Vaultwarden (HTTPS)  : https://<machine>.<tailnet>.ts.net\n'
   printf '  Secrets & Config     : %s\n' "${ENV_FILE}"
@@ -106,11 +110,11 @@ cmd_up() {
   ensure_network
   if [[ -n "${target_stack}" ]]; then
     log_info "Starting stack '${target_stack}'..."
-    compose_for_stack "${target_stack}" up -d
+    compose_for_stack "${target_stack}" up -d --build
   else
     for stack in "${STACK_ORDER[@]}"; do
       log_info "Starting stack '${stack}'..."
-      compose_for_stack "${stack}" up -d
+      compose_for_stack "${stack}" up -d --build
     done
   fi
 
@@ -155,11 +159,53 @@ cmd_pull() {
   load_env
   ensure_network
   for stack in "${STACK_ORDER[@]}"; do
-    log_info "Pulling and recreating stack '${stack}'..."
-    compose_for_stack "${stack}" pull
-    compose_for_stack "${stack}" up -d
+    log_info "Pulling/building and recreating stack '${stack}'..."
+    compose_for_stack "${stack}" pull --ignore-buildable
+    compose_for_stack "${stack}" up -d --build
   done
   log_ok "All stacks updated."
+}
+
+cmd_disable() {
+  if [[ $# -eq 0 ]]; then
+    log_error "Specify one or more container names to disable (e.g., ./homelab.sh disable slskd cratedrop)."
+    exit 1
+  fi
+  load_env
+  local state_dir
+  state_dir="$(resolve_watchdog_state_dir)"
+  run_cmd mkdir -p "${state_dir}"
+
+  local svc
+  for svc in "$@"; do
+    log_info "Disabling '${svc}' (watchdog will leave it stopped)..."
+    run_cmd touch "${state_dir}/${svc}.disabled"
+    run_cmd rm -f "${state_dir}/${svc}.retries" "${state_dir}/${svc}.alerted"
+    if command_exists docker; then
+      run_cmd docker stop "${svc}" >/dev/null 2>&1 || log_warn "Container '${svc}' was not running."
+    fi
+    log_ok "Disabled '${svc}'. Re-enable anytime with: ./homelab.sh enable ${svc}"
+  done
+}
+
+cmd_enable() {
+  if [[ $# -eq 0 ]]; then
+    log_error "Specify one or more container names to enable (e.g., ./homelab.sh enable slskd cratedrop)."
+    exit 1
+  fi
+  load_env
+  local state_dir
+  state_dir="$(resolve_watchdog_state_dir)"
+
+  local svc
+  for svc in "$@"; do
+    log_info "Enabling '${svc}' and resuming watchdog monitoring..."
+    run_cmd rm -f "${state_dir}/${svc}.disabled" "${state_dir}/${svc}.retries" "${state_dir}/${svc}.alerted"
+    if command_exists docker; then
+      run_cmd docker start "${svc}" >/dev/null 2>&1 || log_warn "Could not start '${svc}' directly; try './homelab.sh up'."
+    fi
+    log_ok "Enabled '${svc}'."
+  done
 }
 
 cmd_status() {
@@ -168,6 +214,18 @@ cmd_status() {
     docker ps -a --filter "label=homelab.stack" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
   else
     log_warn "Docker CLI not found."
+  fi
+  local state_dir
+  state_dir="$(resolve_watchdog_state_dir)"
+  if [[ -d "${state_dir}" ]] && compgen -G "${state_dir}/*.disabled" >/dev/null 2>&1; then
+    printf '\nDisabled apps (watchdog paused):\n'
+    local f
+    for f in "${state_dir}"/*.disabled; do
+      printf '  - %s\n' "$(basename "${f}" .disabled)"
+    done
+  fi
+  if [[ -n "${WATCHDOG_DISABLED_CONTAINERS:-}" ]]; then
+    printf '\nDisabled via .env (WATCHDOG_DISABLED_CONTAINERS): %s\n' "${WATCHDOG_DISABLED_CONTAINERS}"
   fi
   print_summary
 }
@@ -280,6 +338,8 @@ case "${COMMAND}" in
   up)       cmd_up "$@" ;;
   down)     cmd_down "$@" ;;
   restart)  cmd_restart "$@" ;;
+  disable)  cmd_disable "$@" ;;
+  enable)   cmd_enable "$@" ;;
   pull)     cmd_pull "$@" ;;
   status)   cmd_status "$@" ;;
   doctor)   cmd_doctor "$@" ;;

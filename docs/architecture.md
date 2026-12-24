@@ -26,6 +26,7 @@ flowchart TD
             subgraph Apps["stacks/apps"]
                 VW["Vaultwarden (127.0.0.1:8080)"]
                 ND["Navidrome (:4533)"]
+                CD["CrateDrop (:8000)"]
                 SL["Slskd (:5030, :50300)"]
                 ST["Syncthing (:8384, :22000)"]
             end
@@ -33,6 +34,7 @@ flowchart TD
                 BZ["Beszel (:8090) + Agent (Unix sock)"]
                 HP["Homepage (:3000)"]
                 UK["Uptime Kuma (:3001)"]
+                DG["Dockge (:5001)"]
                 DIUN["DIUN (Update Notifier)"]
                 AH["Autoheal"]
             end
@@ -53,11 +55,15 @@ flowchart TD
     TS --> SMB
 
     Caddy --> ND
+    Caddy --> CD
     Caddy --> SL
+    CD -.->|"startScan API"| ND
+    CD -.->|"FLAC search API"| SL
     Caddy --> ST
     Caddy --> BZ
     Caddy --> HP
     Caddy --> UK
+    Caddy --> DG
     Caddy --> PH
 
     Docker --> AppData
@@ -101,17 +107,20 @@ Separating app state (`APPDATA_ROOT`) from bulk files (`DATA_ROOT`) lets the ser
 │   ├── vaultwarden/        # db.sqlite3 + attachments + RSA keys
 │   ├── navidrome/
 │   ├── slskd/
+│   ├── cratedrop/{data,config}/ # SQLite job DB + optional cookies.txt
 │   ├── syncthing/
 │   ├── beszel/{data,socket}/
 │   ├── uptime-kuma/
+│   ├── dockge/
 │   └── diun/
 └── data/                   # Bulk storage (2nd drive mount point)
     ├── nas/                # Samba [nas] share
     ├── sync/               # Syncthing managed folders + Samba [sync] share
     └── music/              # Samba [music] share
-        ├── inbox/          # Slskd completed downloads (staging)
+        ├── inbox/          # Slskd completed downloads (readable by CrateDrop)
         ├── incomplete/     # Slskd active transfers
-        └── library/        # Curated, tagged library (mounted :ro in Navidrome & Slskd)
+        ├── staging/        # CrateDrop staging (same FS as library for atomic mv)
+        └── library/        # Curated, tagged library (mounted :ro in Navidrome & Slskd; :rw in CrateDrop)
 ```
 
 ### Permission Alignment
@@ -134,6 +143,6 @@ Separating app state (`APPDATA_ROOT`) from bulk files (`DATA_ROOT`) lets the ser
 
 - **Zero public ports opened** on your home router (except optionally TCP `50300` if you want active inbound Soulseek peer connections).
 - **Host-native Tailscale** keeps SSH and recovery accessible even if Docker breaks.
-- **Read-only Docker socket** (`:ro`) for Homepage, Uptime Kuma, DIUN, and Beszel-Agent (only `autoheal` has write access to restart unhealthy containers).
+- **Read-only Docker socket** (`:ro`) for Homepage, Uptime Kuma, DIUN, and Beszel-Agent (only `autoheal` and `dockge` have write access to manage/restart containers).
 - **Beszel Unix Socket** (`/beszel_socket/beszel.sock`) connects `beszel-agent` to `beszel` without exposing a host TCP port.
 - **No blind auto-updates** (DIUN notifies; you update deliberately with `./homelab.sh pull` after verifying backups).

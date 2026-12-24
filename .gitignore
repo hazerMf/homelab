@@ -1,5 +1,6 @@
 # Secrets & machine-specific environment
 .env
+stacks/*/.env
 *.env.local
 *.key
 *.pem

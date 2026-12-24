@@ -26,6 +26,10 @@ http://slskd.{$LOCAL_DOMAIN:home.arpa} {
 	reverse_proxy slskd:5030
 }
 
+http://crate.{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy cratedrop:8000
+}
+
 http://sync.{$LOCAL_DOMAIN:home.arpa} {
 	reverse_proxy syncthing:8384 {
 		header_up Host {upstream_hostport}
@@ -38,6 +42,10 @@ http://monitor.{$LOCAL_DOMAIN:home.arpa} {
 
 http://kuma.{$LOCAL_DOMAIN:home.arpa} {
 	reverse_proxy uptime-kuma:3001
+}
+
+http://dockge.{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy dockge:5001
 }
 
 http://pihole.{$LOCAL_DOMAIN:home.arpa} {

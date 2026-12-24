@@ -56,7 +56,26 @@ Detailed reference for every host and containerized service in the homelab.
   - `${DATA_ROOT}/music/inbox` (completed downloads staging)
   - `${DATA_ROOT}/music/incomplete` (in-progress transfers)
   - `${DATA_ROOT}/music/library` (shared read-only `:ro`)
-- **Recommended Workflow:** Download via Slskd → open `\\<SERVER_IP>\music\inbox` over Samba → tag with MusicBrainz Picard (or Beets) → move clean albums into `library/`.
+- **Recommended Workflow:** Queue lossless albums via CrateDrop's Search tab (using auto-configured `SLSKD_API_KEY`) or directly in Slskd → once downloaded into `music/inbox`, load the folder in CrateDrop's **Inbox** tab to verify audio quality, sanitize Subsonic tags, crop `cover.jpg`, and import into Navidrome.
+
+### CrateDrop (`cratedrop`)
+- **Build:** `services/cratedrop/Dockerfile` (`homelab-cratedrop:local` — Python 3.12 + FastAPI + `ffmpeg` + `yt-dlp` + `mutagen` + `Pillow`)
+- **Role:** Album-first music fetcher, single-file chapter/timestamp splitter, and Subsonic tag sanitizer built specifically for Navidrome (Feishin + Substreamer).
+- **Access URL:** `http://crate.home.arpa` (internal `:8000`, proxied via Caddy; zero host port exposed).
+- **Acquisition Modes:**
+  1. **URL Mode:** YouTube, YT Music, Bandcamp, SoundCloud, and Internet Archive (`archive.org`), extracting best native audio (`FLAC > Opus/M4A > MP3`) without fake upscaling.
+  2. **Album Search Mode:** Queries **slskd** (lossless Soulseek FLAC), **Internet Archive** (free lossless FLAC soundboards/albums), and **YouTube Music**.
+  3. **Inbox & FLAC ZIP Mode:** Imports albums from `${DATA_ROOT}/music/inbox` (`slskd` downloads) or uploaded `.zip` archives (Bandcamp/Qobuz/HDtracks purchases, CD rips).
+- **Data & Mounts:**
+  - `${APPDATA_ROOT}/cratedrop/data:/data` (SQLite job queue/history DB — Backup Tier 1)
+  - `${APPDATA_ROOT}/cratedrop/config:/config:ro` (optional `cookies.txt` for Bandcamp purchased FLACs or 256 kbps YT Music/SoundCloud Go+)
+  - `${DATA_ROOT}/music/staging:/staging` (same drive as `library/` for instant atomic moves)
+  - `${DATA_ROOT}/music/library:/music` (writes clean `/music/<AlbumArtist>/<AlbumArtist> - <Album> (<Year>)/`)
+  - `${DATA_ROOT}/music/inbox:/inbox` (reads `slskd` completed downloads)
+- **Post-Install Steps:**
+  1. Create your Navidrome admin user at `http://music.home.arpa`.
+  2. Set `NAVIDROME_USER` and `NAVIDROME_PASSWORD` in `.env` and run `./homelab.sh up apps` to enable automatic `GET /rest/startScan` after each import.
+  3. *(Optional)* Export browser cookies to `${APPDATA_ROOT}/cratedrop/config/cookies.txt` for higher-bitrate streams or Bandcamp purchased FLACs.
 
 ### Syncthing (`syncthing`)
 - **Image:** `lscr.io/linuxserver/syncthing:latest`
@@ -87,6 +106,14 @@ Detailed reference for every host and containerized service in the homelab.
 - **Role:** HTTP/TCP/Docker uptime checks with alerting (Discord, Telegram, ntfy, email).
 - **Access URL:** `http://kuma.home.arpa` (internal `:3001`).
 - **Data:** `${APPDATA_ROOT}/uptime-kuma` (Backup Tier 1, safely dumped via online SQLite snapshot).
+
+### Dockge (`dockge`)
+- **Image:** `louislam/dockge:1`
+- **Role:** Clean web UI for viewing logs, editing Compose files, and turning individual stacks/apps on or off from your browser.
+- **Access URL:** `http://dockge.home.arpa` (internal `:5001`, proxied via Caddy).
+- **Mounts:** `${APPDATA_ROOT}/dockge:/app/data`, `/var/run/docker.sock`, and `${STACKS_DIR}:${STACKS_DIR}` (host & container paths match identically so relative mounts work).
+- **Shared `.env`:** `scripts/init-env.sh` automatically sets `STACKS_DIR` and symlinks `stacks/{core,apps,ops}/.env -> ../../.env` so Dockge and `./homelab.sh` always share the exact same config.
+- **Watchdog Integration:** Stopping a non-critical app cleanly in Dockge (`ExitCode=0`) is automatically respected by `scripts/watchdog.sh` when `WATCHDOG_RESPECT_MANUAL_STOP=true` (or use `./homelab.sh disable <app>` for guaranteed persistence even for apps that exit non-zero on SIGTERM).
 
 ### DIUN (`diun`)
 - **Image:** `crazymax/diun:latest`

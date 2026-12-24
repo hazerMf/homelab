@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrateDrop — Album-First Navidrome Fetcher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: '#0f172a',
+            panel: '#1e293b',
+            accent: '#38bdf8',
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+  <div class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          <span class="inline-block w-3 h-3 rounded-full bg-sky-400"></span>
+          CrateDrop
+        </h1>
+        <p class="text-sm text-slate-400">Album-First Fetcher, Timestamp Splitter &amp; Subsonic Tag Sanitizer for Navidrome</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full border {{ 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' if navidrome_configured else 'border-amber-500/40 bg-amber-500/10 text-amber-300' }}">
+          Navidrome: {{ 'Connected' if navidrome_configured else 'Scan Unconfigured' }}
+        </span>
+        <span class="px-2.5 py-1 rounded-full border {{ 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' if slskd_configured else 'border-slate-700 bg-slate-800 text-slate-400' }}">
+          slskd: {{ 'FLAC Search Ready' if slskd_configured else 'Optional' }}
+        </span>
+        <span class="px-2.5 py-1 rounded-full border {{ 'border-sky-500/40 bg-sky-500/10 text-sky-300' if cookies_loaded else 'border-slate-700 bg-slate-800 text-slate-400' }}">
+          Cookies: {{ 'Loaded' if cookies_loaded else 'None' }}
+        </span>
+      </div>
+    </header>
+
+    <!-- Input Mode Tabs -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+        <button data-tab="url" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium bg-sky-500 text-slate-950">URL Mode</button>
+        <button data-tab="search" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Album Search</button>
+        <button data-tab="inbox" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Inbox &amp; FLAC ZIP</button>
+      </div>
+
+      <!-- Tab 1: URL Mode -->
+      <form id="url-form" data-panel="url" class="tab-panel space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="url-input" type="url" required
+            placeholder="Paste YouTube, YT Music, Bandcamp, SoundCloud, or Archive.org album URL..."
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-400" />
+          <button type="submit" class="px-5 py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition">
+            Fetch Album
+          </button>
+        </div>
+        <p class="text-xs text-slate-400">
+          Extracts best native audio (FLAC/Opus/M4A) into staging. Single-file albums automatically detect chapters &amp; description timestamps.
+        </p>
+      </form>
+
+      <!-- Tab 2: Album Search Mode -->
+      <div id="search-panel" data-panel="search" class="tab-panel hidden space-y-4">
+        <form id="search-form" class="flex flex-col sm:flex-row gap-2">
+          <input id="search-input" type="text" required
+            placeholder="Artist - Album (e.g., Nujabes - Modal Soul)"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-400" />
+          <button type="submit" class="px-5 py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition">
+            Search
+          </button>
+        </form>
+        <div class="flex flex-wrap gap-4 text-xs text-slate-300">
+          <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="slskd" {{ 'checked' if slskd_configured else '' }} /> slskd (Soulseek FLAC)</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="archive" checked /> Internet Archive (FLAC)</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="ytmusic" checked /> YouTube Music</label>
+        </div>
+        <div id="search-results" class="space-y-2"></div>
+      </div>
+
+      <!-- Tab 3: Inbox & ZIP Drop-In Mode -->
+      <div id="inbox-panel" data-panel="inbox" class="tab-panel hidden space-y-4">
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-white">Server Inbox (/inbox)</h3>
+              <button id="refresh-inbox-btn" type="button" class="text-xs text-sky-400 hover:underline">Refresh</button>
+            </div>
+            <p class="text-xs text-slate-400">Sanitize &amp; import completed albums from slskd or Samba shares.</p>
+            <div id="inbox-list" class="space-y-2 text-sm text-slate-400">Click Refresh to scan...</div>
+          </div>
+
+          <form id="zip-form" class="bg-slate-950 border border-slate-800 rounded-lg p-4 space-y-3">
+            <h3 class="text-sm font-semibold text-white">Upload Album ZIP (Bandcamp / Qobuz / CD Rip)</h3>
+            <p class="text-xs text-slate-400">Upload a lossless FLAC/MP3 album ZIP for automatic Subsonic tagging and import.</p>
+            <input id="zip-file" type="file" accept=".zip" required
+              class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700" />
+            <button type="submit" class="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition">
+              Unpack &amp; Stage ZIP
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Job Workspace (Live Logs + Splitter + Review Card) -->
+    <section id="workspace" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-semibold text-white">Active Job <span id="active-job-id" class="text-sky-400 font-mono text-sm"></span></h2>
+            <p id="active-job-source" class="text-xs text-slate-400 break-all"></p>
+          </div>
+          <span id="active-job-status" class="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wide bg-slate-800 text-sky-300"></span>
+        </div>
+        <pre id="live-logs" class="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-300 max-h-48 overflow-y-auto whitespace-pre-wrap"></pre>
+      </div>
+
+      <!-- Timestamp & Chapter Splitter Card -->
+      <div id="splitter-card" class="hidden bg-slate-900 border border-sky-500/40 rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold text-white">Timestamp &amp; Chapter Splitter</h3>
+            <p class="text-xs text-slate-400">Edit titles or timestamps before zero-loss ffmpeg stream-copy splitting.</p>
+          </div>
+          <button id="add-split-row" type="button" class="px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">+ Add Track</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2 pr-2 w-14">#</th>
+                <th class="py-2 pr-2 w-28">Start (MM:SS)</th>
+                <th class="py-2 pr-2">Track Title</th>
+                <th class="py-2 pr-2 w-40">Featured / Artist</th>
+                <th class="py-2 w-10"></th>
+              </tr>
+            </thead>
+            <tbody id="split-rows" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+        <div class="flex justify-end">
+          <button id="run-split-btn" type="button" class="px-5 py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm">
+            Split Master Audio
+          </button>
+        </div>
+      </div>
+
+      <!-- Subsonic Metadata & Cover Art Review Card -->
+      <div id="review-card" class="hidden bg-slate-900 border border-emerald-500/40 rounded-xl p-4 sm:p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold text-white">Subsonic Metadata &amp; Cover Art Review</h3>
+            <p class="text-xs text-slate-400">Locks unified AlbumArtist, moves featured artists into Title, embeds 1:1 cover.jpg, and strips junk files.</p>
+          </div>
+          <div id="quality-summary" class="flex flex-wrap gap-2 text-xs"></div>
+        </div>
+
+        <div class="grid sm:grid-cols-[180px_1fr] gap-5">
+          <!-- Cover Art Box -->
+          <div class="space-y-2">
+            <img id="cover-preview" src="" alt="Cover Art"
+              class="w-44 h-44 object-cover rounded-lg border border-slate-700 bg-slate-950" />
+            <input id="cover-url-override" type="url" placeholder="Override cover URL..."
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-sky-400" />
+            <label class="block text-center text-xs py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer text-slate-200">
+              Upload Cover Image
+              <input id="cover-upload" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <!-- Album Fields -->
+          <div class="grid sm:grid-cols-2 gap-3 content-start">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Unified AlbumArtist *</label>
+              <input id="meta-album-artist" type="text" required
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Album Title *</label>
+              <input id="meta-album" type="text" required
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Year</label>
+              <input id="meta-year" type="text" maxlength="4" placeholder="2005"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Genre</label>
+              <input id="meta-genre" type="text" placeholder="Jazz / Hip-Hop"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Tracklist Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2 pr-2 w-14">Disc</th>
+                <th class="py-2 pr-2 w-14">Track</th>
+                <th class="py-2 pr-2">Title</th>
+                <th class="py-2 pr-2 w-44">Track Artist (feat. auto-moved)</th>
+                <th class="py-2 pr-2 w-40">Audio Quality</th>
+              </tr>
+            </thead>
+            <tbody id="review-tracks" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+          <label class="flex items-center gap-2 text-xs text-slate-300">
+            <input id="trigger-scan" type="checkbox" checked class="accent-emerald-400" />
+            Trigger Navidrome library scan immediately after import
+          </label>
+          <button id="commit-btn" type="button" class="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition">
+            Approve &amp; Import to Navidrome
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Job Queue & History -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Recent Jobs</h2>
+        <button id="refresh-jobs-btn" type="button" class="text-xs text-sky-400 hover:underline">Refresh</button>
+      </div>
+      <div id="jobs-list" class="divide-y divide-slate-800 text-sm"></div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

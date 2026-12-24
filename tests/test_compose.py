@@ -18,10 +18,12 @@ CRITICAL_HEALTHCHECK_SERVICES = {
     "vaultwarden",
     "navidrome",
     "slskd",
+    "cratedrop",
     "syncthing",
     "beszel",
     "homepage",
     "uptime-kuma",
+    "dockge",
 }
 
 
@@ -67,8 +69,8 @@ class TestComposeStacks(unittest.TestCase):
     def test_expected_services_present(self) -> None:
         expected = {
             "core": {"pihole", "caddy"},
-            "apps": {"vaultwarden", "navidrome", "slskd", "syncthing"},
-            "ops": {"beszel", "beszel-agent", "homepage", "uptime-kuma", "diun", "autoheal"},
+            "apps": {"vaultwarden", "navidrome", "slskd", "cratedrop", "syncthing"},
+            "ops": {"beszel", "beszel-agent", "homepage", "uptime-kuma", "dockge", "diun", "autoheal"},
         }
         for stack, expected_svcs in expected.items():
             actual = set(self.rendered[stack]["services"].keys())
@@ -134,6 +136,42 @@ class TestComposeStacks(unittest.TestCase):
                 matched[0].get("read_only"),
                 f"{svc_name} must mount {target_path} read-only (:ro)",
             )
+
+    def test_cratedrop_is_local_build_and_not_diun_watched(self) -> None:
+        cd = self.rendered["apps"]["services"]["cratedrop"]
+        self.assertIn("build", cd, "cratedrop must build from services/cratedrop")
+        self.assertNotIn(
+            "diun.enable",
+            cd.get("labels", {}),
+            "Locally built cratedrop image must NOT enable diun registry polling",
+        )
+        self.assertEqual(cd.get("ports", []), [], "cratedrop must stay internal on homelab_net behind Caddy")
+
+    def test_standalone_cratedrop_compose_renders_cleanly(self) -> None:
+        standalone = REPO_DIR / "services" / "cratedrop" / "docker-compose.yml"
+        env_ex = REPO_DIR / "services" / "cratedrop" / ".env.example"
+        proc = subprocess.run(
+            ["docker", "compose", "--env-file", str(env_ex), "-f", str(standalone), "config", "--quiet"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_dockge_matching_stacks_path_and_internal_routing(self) -> None:
+        dg = self.rendered["ops"]["services"]["dockge"]
+        self.assertEqual(dg.get("ports", []), [], "dockge must stay internal on homelab_net behind Caddy")
+        stacks_dir = dg.get("environment", {}).get("DOCKGE_STACKS_DIR")
+        self.assertTrue(stacks_dir, "dockge must define DOCKGE_STACKS_DIR")
+        matching_mounts = [
+            v for v in dg.get("volumes", [])
+            if v.get("target") == stacks_dir and Path(str(v.get("source"))).as_posix().endswith(stacks_dir)
+        ]
+        self.assertEqual(
+            len(matching_mounts),
+            1,
+            f"dockge must bind-mount {stacks_dir}:{stacks_dir} identically for relative compose paths",
+        )
 
     def test_healthchecks_and_autoheal_labels(self) -> None:
         for stack, cfg in self.rendered.items():

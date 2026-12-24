@@ -20,10 +20,13 @@ APPDATA_DIRS=(
   "${APPDATA_ROOT}/vaultwarden"
   "${APPDATA_ROOT}/navidrome"
   "${APPDATA_ROOT}/slskd"
+  "${APPDATA_ROOT}/cratedrop/data"
+  "${APPDATA_ROOT}/cratedrop/config"
   "${APPDATA_ROOT}/syncthing"
   "${APPDATA_ROOT}/beszel/data"
   "${APPDATA_ROOT}/beszel/socket"
   "${APPDATA_ROOT}/uptime-kuma"
+  "${APPDATA_ROOT}/dockge"
   "${APPDATA_ROOT}/diun"
 )
 
@@ -32,6 +35,7 @@ DATA_DIRS=(
   "${DATA_ROOT}/sync"
   "${DATA_ROOT}/music/inbox"
   "${DATA_ROOT}/music/incomplete"
+  "${DATA_ROOT}/music/staging"
   "${DATA_ROOT}/music/library"
 )
 
@@ -54,6 +58,7 @@ if [[ "$(id -u)" -eq 0 ]]; then
     "${DATA_ROOT}/music" \
     "${APPDATA_ROOT}/navidrome" \
     "${APPDATA_ROOT}/slskd" \
+    "${APPDATA_ROOT}/cratedrop" \
     "${APPDATA_ROOT}/syncthing"
   run_cmd chmod -R g+rwX "${DATA_ROOT}/nas" "${DATA_ROOT}/sync" "${DATA_ROOT}/music"
 else

@@ -2,6 +2,7 @@
 # Operations & Observability Stack
 # =============================================================================
 # - Beszel + Beszel-Agent: lightweight host & Docker monitoring (replaces Zabbix)
+# - Dockge: web UI for viewing, editing, and starting/stopping Compose stacks
 # - Homepage: central dashboard / monitoring page
 # - Uptime Kuma: endpoint & container uptime alerting
 # - DIUN: safe image update notifier (replaces archived Watchtower)
@@ -17,7 +18,7 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - ${APPDATA_ROOT:-/srv/appdata}/beszel/data:/beszel_data
-      - ${APPDATA_ROOT:-/srv/appdata}/beszel/socket:/beszel_socket
+      - beszel_socket:/beszel_socket
     healthcheck:
       test: ["CMD", "/beszel", "health", "--url", "http://127.0.0.1:8090"]
       interval: 30s
@@ -41,7 +42,7 @@ services:
       KEY: ${BESZEL_AGENT_KEY:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ${APPDATA_ROOT:-/srv/appdata}/beszel/socket:/beszel_socket
+      - beszel_socket:/beszel_socket
       - ${DATA_ROOT:-/srv/data}:/extra-filesystems/data:ro
     labels:
       diun.enable: "true"
@@ -53,8 +54,7 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
-      PUID: ${PUID:-1000}
-      PGID: ${PGID:-1000}
+      # Omit PUID/PGID so Homepage can read /var/run/docker.sock (owned by root:root on Docker Desktop / root:docker on Linux)
       HOMEPAGE_ALLOWED_HOSTS: "dash.${LOCAL_DOMAIN:-home.arpa},${LOCAL_DOMAIN:-home.arpa},localhost:3000,127.0.0.1:3000"
     volumes:
       - ./homepage:/app/config
@@ -87,6 +87,31 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "ops"
+    networks:
+      - homelab_net
+
+  dockge:
+    image: louislam/dockge:1
+    container_name: dockge
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      DOCKGE_STACKS_DIR: ${STACKS_DIR:-/opt/homelab/stacks}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${APPDATA_ROOT:-/srv/appdata}/dockge:/app/data
+      # Host and container paths MUST match identically for Dockge relative mounts
+      - ${STACKS_DIR:-/opt/homelab/stacks}:${STACKS_DIR:-/opt/homelab/stacks}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/').then((r) => { if (!r.ok) throw new Error('Unhealthy'); }).catch(() => process.exit(1))"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     labels:
       autoheal: "true"
       diun.enable: "true"
@@ -130,6 +155,9 @@ services:
       homelab.stack: "ops"
     networks:
       - homelab_net
+
+volumes:
+  beszel_socket:
 
 networks:
   homelab_net:

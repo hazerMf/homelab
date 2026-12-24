@@ -10,8 +10,8 @@ This file is the canonical contract for any human developer or AI coding agent r
 - **One-Command Idempotency:** Running `sudo ./homelab.sh up` on a fresh Debian/Ubuntu server—or re-running it on an existing server—must always converge safely without clobbering `.env` secrets or user data.
 - **Modular 3-Stack Architecture:**
   - `stacks/core/compose.yaml` — DNS & reverse proxy (`pihole`, `caddy`).
-  - `stacks/apps/compose.yaml` — User-facing applications (`vaultwarden`, `navidrome`, `slskd`, `syncthing`).
-  - `stacks/ops/compose.yaml` — Monitoring, dashboard, update alerts & self-healing (`beszel`, `beszel-agent`, `homepage`, `uptime-kuma`, `diun`, `autoheal`).
+  - `stacks/apps/compose.yaml` — User-facing applications (`vaultwarden`, `navidrome`, `slskd`, `cratedrop`, `syncthing`).
+  - `stacks/ops/compose.yaml` — Monitoring, dashboard, stack manager, update alerts & self-healing (`beszel`, `beszel-agent`, `homepage`, `uptime-kuma`, `dockge`, `diun`, `autoheal`).
 - **Shared External Network:** All stacks attach to the external Docker network `homelab_net` (created by `homelab.sh`), enabling independent stack restarts.
 
 ---
@@ -26,6 +26,8 @@ The automated test suite (`tests/`) enforces these invariants. Do not break them
 2. **Navidrome Read-Only Music Library:**
    - `navidrome` MUST mount `${DATA_ROOT}/music/library:/music:ro`.
    - `slskd` downloads MUST stay isolated in `${DATA_ROOT}/music/inbox` and `${DATA_ROOT}/music/incomplete`.
+   - `cratedrop` is the single authorized writer to `${DATA_ROOT}/music/library`, staging atomically on the same filesystem (`${DATA_ROOT}/music/staging`) before moving sanitized albums into `library/`.
+   - Locally built services (e.g. `cratedrop`) MUST NOT set `diun.enable: "true"` because they are built from `services/` rather than pulled from a public registry.
 3. **No Legacy Watchtower (`containrrr/watchtower`):**
    - `containrrr/watchtower` was archived in Dec 2025 and breaks modern Docker Engine versions.
    - Use **DIUN** for update notifications and deliberate manual updates (`./homelab.sh pull`).
@@ -53,10 +55,11 @@ The automated test suite (`tests/`) enforces these invariants. Do not break them
 | `scripts/bootstrap-host.sh` | Idempotent Debian/Ubuntu host setup (Docker, Tailscale, port 53 fix, Samba, laptop lid, kernel watchdog). |
 | `scripts/setup-storage.sh` | Provisions `/srv/appdata/*` and `/srv/data/*` with unified `PUID:PGID` ownership. |
 | `scripts/setup-tailscale.sh` | Advertises `${SERVER_IP}/32` host route and enables `tailscale serve` HTTPS for Vaultwarden. |
-| `scripts/watchdog.sh` | 5-minute crash/hang recovery daemon with retry cap, cooldown, log capture, alerts, and Healthchecks.io ping. |
+| `scripts/watchdog.sh` | 5-minute crash/hang recovery daemon with retry cap, cooldown, per-app disable support (`WATCHDOG_DISABLED_CONTAINERS`, `.disabled` flags, clean manual stop awareness), alerts, and Healthchecks.io ping. |
 | `scripts/backup.sh` | Safe online SQLite dump (Vaultwarden + Uptime Kuma) + encrypted Restic backup + retention pruning. |
 | `scripts/install-systemd.sh` | Renders `systemd/*` templates with actual `REPO_DIR` and enables timers. |
-| `tests/run_tests.py` | Master test runner validating Compose, Caddy, Homepage, bash syntax, watchdog simulation, backup SQLite safety, and docs sync. |
+| `services/cratedrop/` | Self-hosted FastAPI app (yt-dlp, ffmpeg splitter, Pillow square cover art, mutagen Subsonic tagger, Navidrome/slskd/Archive.org integration). |
+| `tests/run_tests.py` | Master test runner validating Compose, Caddy, Homepage, bash syntax, watchdog simulation, backup SQLite safety, CrateDrop tests, and docs sync. |
 
 ---
 

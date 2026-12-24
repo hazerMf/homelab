@@ -26,6 +26,11 @@
         href: http://slskd.home.arpa
         description: Soulseek daemon (downloads to music/inbox)
         container: slskd
+    - CrateDrop:
+        icon: mdi-album
+        href: http://crate.home.arpa
+        description: Album fetcher, splitter & Subsonic tag sanitizer
+        container: cratedrop
     - Syncthing:
         icon: syncthing.png
         href: http://sync.home.arpa
@@ -48,3 +53,8 @@
         href: http://kuma.home.arpa
         description: Service uptime monitoring & alerts
         container: uptime-kuma
+    - Dockge:
+        icon: dockge.png
+        href: http://dockge.home.arpa
+        description: Compose stack manager & per-app controls
+        container: dockge

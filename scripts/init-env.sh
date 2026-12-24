@@ -68,13 +68,15 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   set_env_value "${ENV_FILE}" "SERVER_USER" "${detected_user}"
   set_env_value "${ENV_FILE}" "PUID" "${detected_uid}"
   set_env_value "${ENV_FILE}" "PGID" "${detected_gid}"
+  set_env_value "${ENV_FILE}" "STACKS_DIR" "${REPO_DIR}/stacks"
   set_env_value "${ENV_FILE}" "PIHOLE_PASSWORD" "$(generate_secret)"
   set_env_value "${ENV_FILE}" "SLSKD_WEB_PASSWORD" "$(generate_secret)"
+  set_env_value "${ENV_FILE}" "SLSKD_API_KEY" "$(generate_secret)"
   set_env_value "${ENV_FILE}" "RESTIC_PASSWORD" "$(generate_secret)"
 
   chmod 600 "${ENV_FILE}"
   log_ok "Generated ${ENV_FILE} (SERVER_IP=${detected_ip}, TZ=${detected_tz}, USER=${detected_user}, PUID=${detected_uid}, PGID=${detected_gid})."
-  log_info "Generated secure random passwords for PIHOLE_PASSWORD, SLSKD_WEB_PASSWORD, and RESTIC_PASSWORD."
+  log_info "Generated secure random passwords/keys for PIHOLE_PASSWORD, SLSKD_WEB_PASSWORD, SLSKD_API_KEY, and RESTIC_PASSWORD."
 else
   # Append any new keys added to .env.example without touching existing user values
   added_count=0
@@ -97,4 +99,14 @@ else
   else
     log_ok "Using existing ${ENV_FILE} (all keys present)."
   fi
+fi
+
+# Link root .env into each stack folder so Dockge Web UI reads the exact same .env
+if [[ "${DRY_RUN}" != "true" && "${ENV_FILE}" == "${REPO_DIR}/.env" ]]; then
+  for stack_dir in "${REPO_DIR}"/stacks/*; do
+    [[ -d "${stack_dir}" ]] || continue
+    if [[ ! -e "${stack_dir}/.env" ]]; then
+      ln -s "../../.env" "${stack_dir}/.env" 2>/dev/null || true
+    fi
+  done
 fi

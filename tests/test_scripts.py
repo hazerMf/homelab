@@ -20,13 +20,16 @@ LF_CHECK_EXTENSIONS = {
     ".yaml",
     ".yml",
     ".py",
+    ".html",
+    ".js",
+    ".css",
     ".md",
     ".service",
     ".timer",
     ".template",
     ".example",
 }
-LF_CHECK_FILENAMES = {"Caddyfile", ".gitattributes", ".gitignore"}
+LF_CHECK_FILENAMES = {"Caddyfile", "Dockerfile", "requirements.txt", ".gitattributes", ".gitignore"}
 
 
 def to_bash_path(path: Path) -> str:
@@ -112,7 +115,7 @@ class TestScriptBehavior(unittest.TestCase):
                 for line in content1.splitlines()
                 if line and not line.startswith("#") and "=" in line
             )
-            for secret_key in ("PIHOLE_PASSWORD", "SLSKD_WEB_PASSWORD", "RESTIC_PASSWORD"):
+            for secret_key in ("PIHOLE_PASSWORD", "SLSKD_WEB_PASSWORD", "SLSKD_API_KEY", "RESTIC_PASSWORD"):
                 self.assertGreaterEqual(len(kv1[secret_key]), 32, f"{secret_key} too short")
 
             # Second run: must NOT overwrite existing secrets
@@ -151,14 +154,17 @@ class TestScriptBehavior(unittest.TestCase):
                 "vaultwarden",
                 "navidrome",
                 "slskd",
+                "cratedrop/data",
+                "cratedrop/config",
                 "syncthing",
                 "beszel/socket",
                 "uptime-kuma",
+                "dockge",
                 "diun",
             ):
                 self.assertTrue((appdata / rel).is_dir(), f"Missing appdata dir: {rel}")
 
-            for rel in ("nas", "sync", "music/inbox", "music/incomplete", "music/library"):
+            for rel in ("nas", "sync", "music/inbox", "music/incomplete", "music/staging", "music/library"):
                 self.assertTrue((data / rel).is_dir(), f"Missing data dir: {rel}")
             self.assertTrue(restic.is_dir(), "Missing local restic directory")
 
@@ -248,7 +254,7 @@ class TestScriptBehavior(unittest.TestCase):
                 newline="\n",
             )
 
-            # Mock docker: navidrome unhealthy, slskd exited
+            # Mock docker: navidrome unhealthy, slskd exited (real OOM crash 137)
             (mock_bin / "docker").write_text(
                 "#!/usr/bin/env bash\n"
                 f"echo \"docker $*\" >> '{to_bash_path(calls_log)}'\n"
@@ -258,6 +264,8 @@ class TestScriptBehavior(unittest.TestCase):
                 "  printf 'vaultwarden|running|Up 2 hours (healthy)\\n'\n"
                 "  printf 'navidrome|running|Up 1 hour (unhealthy)\\n'\n"
                 "  printf 'slskd|exited|Exited (137) 1 minute ago\\n'\n"
+                "elif [[ \"$1\" == \"inspect\" ]]; then\n"
+                "  printf '137|true\\n'\n"
                 "elif [[ \"$1\" == \"logs\" ]]; then\n"
                 "  echo 'simulated crash stack trace'\n"
                 "fi\n",
@@ -351,6 +359,137 @@ class TestScriptBehavior(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
             calls = calls_log.read_text(encoding="utf-8")
             self.assertIn("systemctl restart docker", calls)
+
+    def test_watchdog_respects_disabled_apps_via_cli_and_env(self) -> None:
+        repo_posix = to_bash_path(REPO_DIR)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            mock_bin = tmp_path / "bin"
+            mock_bin.mkdir()
+            calls_log = tmp_path / "calls.log"
+            state_dir = tmp_path / "state"
+            log_file = tmp_path / "watchdog.log"
+            env_file = tmp_path / ".env"
+            env_file.write_text(
+                "WATCHDOG_DISABLED_CONTAINERS=cratedrop\n"
+                "HEALTHCHECKS_PING_URL=https://hc-ping.example/disabled-test\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            (mock_bin / "docker").write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo \"docker $*\" >> '{to_bash_path(calls_log)}'\n"
+                "if [[ \"$1\" == \"ps\" ]]; then\n"
+                "  printf 'pihole|running|Up 2 hours (healthy)\\n'\n"
+                "  printf 'caddy|running|Up 2 hours (healthy)\\n'\n"
+                "  printf 'vaultwarden|running|Up 2 hours (healthy)\\n'\n"
+                "  printf 'slskd|exited|Exited (143) 5 minutes ago\\n'\n"
+                "  printf 'cratedrop|exited|Exited (143) 5 minutes ago\\n'\n"
+                "elif [[ \"$1\" == \"inspect\" ]]; then\n"
+                "  printf '143|false\\n'\n"
+                "fi\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            (mock_bin / "curl").write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo \"curl $*\" >> '{to_bash_path(calls_log)}'\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            env = {
+                "REPO_DIR": repo_posix,
+                "ENV_FILE": to_bash_path(env_file),
+                "WATCHDOG_STATE_DIR": to_bash_path(state_dir),
+                "WATCHDOG_LOG_FILE": to_bash_path(log_file),
+                "WATCHDOG_SKIP_SYSTEMCTL": "true",
+            }
+            path_prefix = f"chmod +x '{to_bash_path(mock_bin)}'/* && PATH='{to_bash_path(mock_bin)}':\"$PATH\""
+
+            # Disable slskd via CLI -> creates state file & stops container
+            p_dis = run_bash(f"{path_prefix} bash '{repo_posix}/homelab.sh' disable slskd", extra_env=env)
+            self.assertEqual(p_dis.returncode, 0, p_dis.stderr + p_dis.stdout)
+            self.assertTrue((state_dir / "slskd.disabled").is_file())
+
+            # Watchdog pass -> skips BOTH slskd (CLI disabled) & cratedrop (.env disabled) and pings healthy!
+            p_wd = run_bash(f"{path_prefix} bash '{repo_posix}/scripts/watchdog.sh'", extra_env=env)
+            self.assertEqual(p_wd.returncode, 0, p_wd.stderr + p_wd.stdout)
+
+            calls = calls_log.read_text(encoding="utf-8")
+            self.assertIn("docker stop slskd", calls)
+            self.assertNotIn("docker restart slskd", calls)
+            self.assertNotIn("docker restart cratedrop", calls)
+            self.assertIn("https://hc-ping.example/disabled-test", calls)
+
+            # Re-enable slskd via CLI -> removes state file & starts container
+            p_en = run_bash(f"{path_prefix} bash '{repo_posix}/homelab.sh' enable slskd", extra_env=env)
+            self.assertEqual(p_en.returncode, 0, p_en.stderr + p_en.stdout)
+            self.assertFalse((state_dir / "slskd.disabled").exists())
+            self.assertIn("docker start slskd", calls_log.read_text(encoding="utf-8"))
+
+    def test_watchdog_respects_clean_dockge_stop_but_restarts_crashes(self) -> None:
+        repo_posix = to_bash_path(REPO_DIR)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            mock_bin = tmp_path / "bin"
+            mock_bin.mkdir()
+            calls_log = tmp_path / "calls.log"
+            state_dir = tmp_path / "state"
+            log_file = tmp_path / "watchdog.log"
+            env_file = tmp_path / ".env"
+            env_file.write_text(
+                "WATCHDOG_RESPECT_MANUAL_STOP=true\n"
+                "HEALTHCHECKS_PING_URL=https://hc-ping.example/manual-stop\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            # navidrome cleanly stopped via Dockge (ExitCode=0), slskd OOM-killed (137), pihole exited cleanly (critical!)
+            (mock_bin / "docker").write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo \"docker $*\" >> '{to_bash_path(calls_log)}'\n"
+                "if [[ \"$1\" == \"ps\" ]]; then\n"
+                "  printf 'pihole|exited|Exited (0) 1 minute ago\\n'\n"
+                "  printf 'caddy|running|Up 2 hours (healthy)\\n'\n"
+                "  printf 'vaultwarden|running|Up 2 hours (healthy)\\n'\n"
+                "  printf 'navidrome|exited|Exited (0) 2 minutes ago\\n'\n"
+                "  printf 'slskd|exited|Exited (137) 1 minute ago\\n'\n"
+                "elif [[ \"$1\" == \"inspect\" ]]; then\n"
+                "  target=\"${!#}\"\n"
+                "  if [[ \"$target\" == \"slskd\" ]]; then\n"
+                "    printf '137|true\\n'\n"
+                "  else\n"
+                "    printf '0|false\\n'\n"
+                "  fi\n"
+                "fi\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            (mock_bin / "curl").write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo \"curl $*\" >> '{to_bash_path(calls_log)}'\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            proc = run_bash(
+                f"chmod +x '{to_bash_path(mock_bin)}'/* && "
+                f"PATH='{to_bash_path(mock_bin)}':\"$PATH\" bash '{repo_posix}/scripts/watchdog.sh'",
+                extra_env={
+                    "REPO_DIR": repo_posix,
+                    "ENV_FILE": to_bash_path(env_file),
+                    "WATCHDOG_STATE_DIR": to_bash_path(state_dir),
+                    "WATCHDOG_LOG_FILE": to_bash_path(log_file),
+                    "WATCHDOG_SKIP_SYSTEMCTL": "true",
+                },
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            calls = calls_log.read_text(encoding="utf-8")
+            self.assertNotIn("docker restart navidrome", calls, "Clean Dockge stop (ExitCode=0) must NOT be restarted")
+            self.assertIn("docker restart slskd", calls, "OOM-killed container (137) MUST be restarted")
+            self.assertIn("docker restart pihole", calls, "Critical service MUST be restarted unless explicitly disabled")
 
     def test_backup_creates_consistent_sqlite_snapshot_and_runs_restic(self) -> None:
         repo_posix = to_bash_path(REPO_DIR)

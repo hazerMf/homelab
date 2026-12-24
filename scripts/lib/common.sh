@@ -56,9 +56,12 @@ load_env() {
   export SERVER_USER="${SERVER_USER:-server}"
   export APPDATA_ROOT="${APPDATA_ROOT:-/srv/appdata}"
   export DATA_ROOT="${DATA_ROOT:-/srv/data}"
+  export STACKS_DIR="${STACKS_DIR:-${REPO_DIR}/stacks}"
   export VAULTWARDEN_PORT="${VAULTWARDEN_PORT:-8080}"
   export WATCHDOG_MAX_RETRIES="${WATCHDOG_MAX_RETRIES:-3}"
   export WATCHDOG_COOLDOWN_SECONDS="${WATCHDOG_COOLDOWN_SECONDS:-1800}"
+  export WATCHDOG_DISABLED_CONTAINERS="${WATCHDOG_DISABLED_CONTAINERS:-}"
+  export WATCHDOG_RESPECT_MANUAL_STOP="${WATCHDOG_RESPECT_MANUAL_STOP:-true}"
   export BACKUP_KEEP_DAILY="${BACKUP_KEEP_DAILY:-7}"
   export BACKUP_KEEP_WEEKLY="${BACKUP_KEEP_WEEKLY:-4}"
   export BACKUP_KEEP_MONTHLY="${BACKUP_KEEP_MONTHLY:-6}"
@@ -113,4 +116,14 @@ require_root() {
 
 command_exists() {
   command -v "$1" >/dev/null 2>&1
+}
+
+resolve_watchdog_state_dir() {
+  if [[ -n "${WATCHDOG_STATE_DIR:-}" ]]; then
+    printf '%s\n' "${WATCHDOG_STATE_DIR}"
+  elif [[ "$(id -u)" -eq 0 ]]; then
+    printf '/var/lib/homelab-watchdog\n'
+  else
+    printf '/tmp/homelab-watchdog\n'
+  fi
 }
