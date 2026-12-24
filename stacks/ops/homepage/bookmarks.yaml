@@ -1,0 +1,13 @@
+# =============================================================================
+# Homepage Quick Bookmarks
+# =============================================================================
+- Documentation:
+    - Tailscale Docs:
+        - abbr: TS
+          href: https://tailscale.com/kb/
+    - Navidrome Docs:
+        - abbr: ND
+          href: https://www.navidrome.org/docs/
+    - Vaultwarden Wiki:
+        - abbr: VW
+          href: https://github.com/dani-garcia/vaultwarden/wiki

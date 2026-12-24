@@ -1,0 +1,22 @@
+# Secrets & machine-specific environment
+.env
+*.env.local
+*.key
+*.pem
+
+# Runtime data / local backups if tested inside repo
+.runtime/
+backups/
+*.db
+*.sqlite3
+
+# Python & test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

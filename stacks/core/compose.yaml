@@ -1,0 +1,71 @@
+# =============================================================================
+# Core Network Stack: Pi-hole v6 + Caddy Reverse Proxy
+# =============================================================================
+# - Pi-hole provides LAN/Tailscale ad-blocking and wildcard DNS for *.home.arpa.
+# - Caddy provides clean HTTP URLs (http://<app>.home.arpa) on port 80.
+# - Vaultwarden is NOT routed here; it uses Tailscale Serve for trusted HTTPS.
+# =============================================================================
+
+services:
+  pihole:
+    image: pihole/pihole:latest
+    container_name: pihole
+    restart: unless-stopped
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+    environment:
+      TZ: ${TZ:-UTC}
+      FTLCONF_webserver_api_password: ${PIHOLE_PASSWORD:?PIHOLE_PASSWORD must be set in .env}
+      FTLCONF_dns_listeningMode: all
+      FTLCONF_misc_dnsmasq_lines: "address=/${LOCAL_DOMAIN:-home.arpa}/${SERVER_IP:?SERVER_IP must be set in .env}"
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/pihole/etc-pihole:/etc/pihole
+    cap_add:
+      - NET_ADMIN
+      - SYS_TIME
+      - SYS_NICE
+    healthcheck:
+      test: ["CMD-SHELL", "dig +norecurse +retry=0 @127.0.0.1 pi.hole || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "core"
+      homelab.critical: "true"
+    networks:
+      - homelab_net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80/tcp"
+    environment:
+      TZ: ${TZ:-UTC}
+      LOCAL_DOMAIN: ${LOCAL_DOMAIN:-home.arpa}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${APPDATA_ROOT:-/srv/appdata}/caddy/data:/data
+      - ${APPDATA_ROOT:-/srv/appdata}/caddy/config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "core"
+      homelab.critical: "true"
+    networks:
+      - homelab_net
+
+networks:
+  homelab_net:
+    external: true

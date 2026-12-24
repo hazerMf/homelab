@@ -1,0 +1,45 @@
+# =============================================================================
+# Homelab Managed Samba NAS Shares
+# =============================================================================
+# Rendered by scripts/bootstrap-host.sh into /etc/samba/homelab-shares.conf
+# and included from /etc/samba/smb.conf.
+# Placeholders replaced during install:
+#   __DATA_ROOT__    -> e.g. /srv/data
+#   __SERVER_USER__  -> e.g. server
+# =============================================================================
+
+[nas]
+   comment = Homelab NAS Storage
+   path = __DATA_ROOT__/nas
+   browseable = yes
+   read only = no
+   guest ok = no
+   valid users = __SERVER_USER__
+   force user = __SERVER_USER__
+   force group = __SERVER_USER__
+   create mask = 0664
+   directory mask = 0775
+
+[music]
+   comment = Homelab Music (inbox + curated library)
+   path = __DATA_ROOT__/music
+   browseable = yes
+   read only = no
+   guest ok = no
+   valid users = __SERVER_USER__
+   force user = __SERVER_USER__
+   force group = __SERVER_USER__
+   create mask = 0664
+   directory mask = 0775
+
+[sync]
+   comment = Syncthing Shared Data
+   path = __DATA_ROOT__/sync
+   browseable = yes
+   read only = no
+   guest ok = no
+   valid users = __SERVER_USER__
+   force user = __SERVER_USER__
+   force group = __SERVER_USER__
+   create mask = 0664
+   directory mask = 0775

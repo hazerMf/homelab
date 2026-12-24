@@ -1,0 +1,135 @@
+# =============================================================================
+# Applications Stack: Vaultwarden, Navidrome, Slskd, Syncthing
+# =============================================================================
+# - Vaultwarden binds ONLY to 127.0.0.1 for `tailscale serve` HTTPS.
+# - Navidrome mounts the curated music library read-only (:ro).
+# - Slskd writes downloads to a separate staging inbox folder.
+# - Syncthing syncs ${DATA_ROOT}/sync with shared PUID/PGID permissions.
+# =============================================================================
+
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    ports:
+      # Loopback-only: served over trusted HTTPS by `tailscale serve`
+      - "127.0.0.1:${VAULTWARDEN_PORT:-8080}:80"
+    environment:
+      TZ: ${TZ:-UTC}
+      SIGNUPS_ALLOWED: ${VAULTWARDEN_SIGNUPS_ALLOWED:-false}
+      ADMIN_TOKEN: ${VAULTWARDEN_ADMIN_TOKEN:-}
+      DOMAIN: ${VAULTWARDEN_DOMAIN:-}
+      WEBSOCKET_ENABLED: "true"
+      LOG_LEVEL: warn
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/vaultwarden:/data
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "apps"
+      homelab.critical: "true"
+    networks:
+      - homelab_net
+
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TZ:-UTC}
+      ND_SCANSCHEDULE: 1h
+      ND_LOGLEVEL: info
+      ND_SESSIONTIMEOUT: 24h
+      ND_MUSICFOLDER: /music
+      ND_DATAFOLDER: /data
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/navidrome:/data
+      - ${DATA_ROOT:-/srv/data}/music/library:/music:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:4533/ping || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "apps"
+    networks:
+      - homelab_net
+
+  slskd:
+    image: slskd/slskd:latest
+    container_name: slskd
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${SLSKD_LISTEN_PORT:-50300}:50300/tcp"
+    environment:
+      TZ: ${TZ:-UTC}
+      SLSKD_REMOTE_CONFIGURATION: "true"
+      SLSKD_USERNAME: ${SLSKD_WEB_USERNAME:-admin}
+      SLSKD_PASSWORD: ${SLSKD_WEB_PASSWORD:?SLSKD_WEB_PASSWORD must be set in .env}
+      SLSKD_SLSK_USERNAME: ${SLSKD_SOULSEEK_USERNAME:-}
+      SLSKD_SLSK_PASSWORD: ${SLSKD_SOULSEEK_PASSWORD:-}
+      SLSKD_SLSK_LISTEN_PORT: "50300"
+      SLSKD_SHARED_DIR: /music-shared
+      SLSKD_DOWNLOADS_DIR: /downloads
+      SLSKD_INCOMPLETE_DIR: /incomplete
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/slskd:/app
+      - ${DATA_ROOT:-/srv/data}/music/inbox:/downloads
+      - ${DATA_ROOT:-/srv/data}/music/incomplete:/incomplete
+      - ${DATA_ROOT:-/srv/data}/music/library:/music-shared:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5030/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "apps"
+    networks:
+      - homelab_net
+
+  syncthing:
+    image: lscr.io/linuxserver/syncthing:latest
+    container_name: syncthing
+    restart: unless-stopped
+    ports:
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+      - "21027:21027/udp"
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/syncthing:/config
+      - ${DATA_ROOT:-/srv/data}/sync:/data/sync
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8384/rest/noauth/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "apps"
+    networks:
+      - homelab_net
+
+networks:
+  homelab_net:
+    external: true

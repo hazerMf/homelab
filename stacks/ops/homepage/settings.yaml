@@ -1,0 +1,17 @@
+# =============================================================================
+# Homepage Dashboard Settings
+# =============================================================================
+title: Homelab Dashboard
+theme: dark
+color: slate
+headerStyle: clean
+layout:
+  Core & Network:
+    style: row
+    columns: 2
+  Apps & Media:
+    style: row
+    columns: 4
+  Monitoring & Ops:
+    style: row
+    columns: 2

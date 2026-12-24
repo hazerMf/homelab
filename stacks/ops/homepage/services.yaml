@@ -1,0 +1,50 @@
+# =============================================================================
+# Homepage Service Directory
+# =============================================================================
+# Keep URLs synchronized with stacks/core/caddy/Caddyfile and docs/port-registry.md.
+# =============================================================================
+
+- Core & Network:
+    - Pi-hole:
+        icon: pi-hole.png
+        href: http://pihole.home.arpa
+        description: DNS ad-blocking & local *.home.arpa resolver
+        container: pihole
+    - Tailscale Admin:
+        icon: tailscale.png
+        href: https://login.tailscale.com/admin/machines
+        description: Remote access, /32 route & Vaultwarden HTTPS
+
+- Apps & Media:
+    - Navidrome:
+        icon: navidrome.png
+        href: http://music.home.arpa
+        description: Music streaming server (Subsonic API)
+        container: navidrome
+    - Slskd:
+        icon: slskd.png
+        href: http://slskd.home.arpa
+        description: Soulseek daemon (downloads to music/inbox)
+        container: slskd
+    - Syncthing:
+        icon: syncthing.png
+        href: http://sync.home.arpa
+        description: Continuous folder sync
+        container: syncthing
+    - Vaultwarden:
+        icon: vaultwarden.png
+        href: https://REPLACE_WITH_TAILSCALE_HOSTNAME.ts.net
+        description: Password manager (HTTPS via Tailscale Serve)
+        container: vaultwarden
+
+- Monitoring & Ops:
+    - Beszel:
+        icon: beszel.png
+        href: http://monitor.home.arpa
+        description: Host & Docker resource metrics
+        container: beszel
+    - Uptime Kuma:
+        icon: uptime-kuma.png
+        href: http://kuma.home.arpa
+        description: Service uptime monitoring & alerts
+        container: uptime-kuma

@@ -1,0 +1,11 @@
+[Unit]
+Description=Homelab Crash-Recovery Watchdog
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=__REPO_DIR__
+ExecStart=/usr/bin/env bash __REPO_DIR__/scripts/watchdog.sh
+StandardOutput=journal
+StandardError=journal

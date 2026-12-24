@@ -1,0 +1,14 @@
+# Enforce LF line endings so scripts and configs cloned on Windows run cleanly on Linux servers.
+* text=auto eol=lf
+*.sh text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+*.template text eol=lf
+*.example text eol=lf
+Caddyfile text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf

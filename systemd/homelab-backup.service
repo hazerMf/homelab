@@ -1,0 +1,11 @@
+[Unit]
+Description=Homelab Automated Encrypted Backup (Restic + Safe Vaultwarden SQLite Dump)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=__REPO_DIR__
+ExecStart=/usr/bin/env bash __REPO_DIR__/scripts/backup.sh
+StandardOutput=journal
+StandardError=journal

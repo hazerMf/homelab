@@ -1,0 +1,46 @@
+# =============================================================================
+# Caddy Reverse Proxy (Local HTTP *.home.arpa)
+# =============================================================================
+# All non-HTTPS-mandated services are served with clean local hostnames over
+# port 80 on LAN and Tailscale.
+#
+# SECURITY NOTE:
+# Vaultwarden is intentionally NOT listed here. Bitwarden clients require
+# trusted HTTPS, so Vaultwarden is served exclusively via `tailscale serve`
+# on https://<machine>.<tailnet>.ts.net.
+# =============================================================================
+
+{
+	auto_https off
+}
+
+http://dash.{$LOCAL_DOMAIN:home.arpa}, http://{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy homepage:3000
+}
+
+http://music.{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy navidrome:4533
+}
+
+http://slskd.{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy slskd:5030
+}
+
+http://sync.{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy syncthing:8384 {
+		header_up Host {upstream_hostport}
+	}
+}
+
+http://monitor.{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy beszel:8090
+}
+
+http://kuma.{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy uptime-kuma:3001
+}
+
+http://pihole.{$LOCAL_DOMAIN:home.arpa} {
+	redir / /admin/ 308
+	reverse_proxy pihole:80
+}

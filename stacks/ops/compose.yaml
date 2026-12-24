@@ -1,0 +1,136 @@
+# =============================================================================
+# Operations & Observability Stack
+# =============================================================================
+# - Beszel + Beszel-Agent: lightweight host & Docker monitoring (replaces Zabbix)
+# - Homepage: central dashboard / monitoring page
+# - Uptime Kuma: endpoint & container uptime alerting
+# - DIUN: safe image update notifier (replaces archived Watchtower)
+# - Autoheal: restarts containers marked `autoheal=true` when healthcheck fails
+# =============================================================================
+
+services:
+  beszel:
+    image: henrygd/beszel:latest
+    container_name: beszel
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/beszel/data:/beszel_data
+      - ${APPDATA_ROOT:-/srv/appdata}/beszel/socket:/beszel_socket
+    healthcheck:
+      test: ["CMD", "/beszel", "health", "--url", "http://127.0.0.1:8090"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "ops"
+    networks:
+      - homelab_net
+
+  beszel-agent:
+    image: henrygd/beszel-agent:latest
+    container_name: beszel-agent
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      LISTEN: /beszel_socket/beszel.sock
+      KEY: ${BESZEL_AGENT_KEY:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${APPDATA_ROOT:-/srv/appdata}/beszel/socket:/beszel_socket
+      - ${DATA_ROOT:-/srv/data}:/extra-filesystems/data:ro
+    labels:
+      diun.enable: "true"
+      homelab.stack: "ops"
+
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      HOMEPAGE_ALLOWED_HOSTS: "dash.${LOCAL_DOMAIN:-home.arpa},${LOCAL_DOMAIN:-home.arpa},localhost:3000,127.0.0.1:3000"
+    volumes:
+      - ./homepage:/app/config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/healthcheck || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "ops"
+    networks:
+      - homelab_net
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: uptime-kuma
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/uptime-kuma:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "node", "extra/healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "ops"
+    networks:
+      - homelab_net
+
+  diun:
+    image: crazymax/diun:latest
+    container_name: diun
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      DIUN_WATCH_WORKERS: 10
+      DIUN_WATCH_SCHEDULE: "0 6 * * *"
+      DIUN_PROVIDERS_DOCKER: "true"
+      DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT: "false"
+      DIUN_NOTIF_DISCORD_WEBHOOKURL: ${DISCORD_WEBHOOK_URL:-}
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/diun:/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      homelab.stack: "ops"
+    networks:
+      - homelab_net
+
+  autoheal:
+    image: willfarrell/autoheal:latest
+    container_name: autoheal
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: 30
+      AUTOHEAL_START_PERIOD: 60
+      AUTOHEAL_DEFAULT_STOP_TIMEOUT: 15
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    labels:
+      diun.enable: "true"
+      homelab.stack: "ops"
+    networks:
+      - homelab_net
+
+networks:
+  homelab_net:
+    external: true
