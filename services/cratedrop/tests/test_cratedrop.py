@@ -558,6 +558,144 @@ class TestAlbumSearchSources(unittest.TestCase):
         self.assertEqual(songs[0].album_browse_id, "MPREb_jsHyTISZ9XL")
         self.assertEqual(songs[0].duration, "2:56")
 
+    def test_slskd_folder_parsing_and_lossless_ranking_vs_ytmusic(self) -> None:
+        from app.models import SearchResult
+        from app.pipeline import acquirer
+
+        self.assertEqual(
+            acquirer.parse_slskd_folder_metadata("@@shared/FLAC/Nujabes/2005 - Modal Soul [FLAC 16-44]"),
+            ("Nujabes", "Modal Soul", "2005"),
+        )
+        self.assertEqual(
+            acquirer.parse_slskd_folder_metadata("Music/Daft Punk - Discovery (2001) [WEB FLAC]"),
+            ("Daft Punk", "Discovery", "2001"),
+        )
+        self.assertEqual(
+            acquirer.parse_slskd_folder_metadata("Audio/Radiohead/In Rainbows (2007)/CD1"),
+            ("Radiohead", "In Rainbows", "2007"),
+        )
+
+        slskd_album = SearchResult(
+            source="slskd",
+            kind="album",
+            title="Modal Soul",
+            artist="Nujabes",
+            album="Modal Soul",
+            year="2005",
+            track_count=14,
+            is_lossless=True,
+            slskd_username="vinylfan88",
+        )
+        yt_album = SearchResult(
+            source="ytmusic",
+            kind="album",
+            title="Modal Soul",
+            artist="Nujabes",
+            album="Modal Soul",
+            year="2005",
+            track_count=14,
+            is_lossless=False,
+        )
+
+        s_slskd = acquirer.score_search_result("Nujabes - Modal Soul", slskd_album)
+        s_yt = acquirer.score_search_result("Nujabes - Modal Soul", yt_album)
+        self.assertGreater(s_slskd, s_yt, "Lossless slskd album with parsed artist/album should outrank lossy YT Music")
+
+    def test_soundcloud_search_and_balanced_api_search_with_musicbrainz(self) -> None:
+        from app.models import SearchResult
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = Settings(
+                data_dir=root / "data",
+                staging_dir=root / "staging",
+                music_dir=root / "music",
+                inbox_dir=root / "inbox",
+                cookies_file=root / "cookies.txt",
+                navidrome_url="",
+                navidrome_user="",
+                navidrome_password="",
+                slskd_url="http://slskd:5030",
+                slskd_api_key="test-key",
+                cover_min_size=800,
+                low_bitrate_warn_kbps=192,
+            )
+            app = create_app(settings)
+            client = TestClient(app)
+
+            fake_slskd = [
+                SearchResult(
+                    source="slskd",
+                    kind="album",
+                    title="Discovery",
+                    artist="Daft Punk",
+                    album="Discovery",
+                    year="2001",
+                    track_count=14,
+                    is_lossless=True,
+                    slskd_username="peer1",
+                )
+            ]
+            fake_yt = [
+                SearchResult(
+                    source="ytmusic",
+                    kind="album",
+                    title=f"Discovery Edition {i}",
+                    artist="Daft Punk",
+                    album="Discovery",
+                    url=f"https://music.youtube.com/playlist?list=PL{i}",
+                    track_count=14,
+                    is_lossless=False,
+                )
+                for i in range(10)
+            ]
+            fake_sc = [
+                SearchResult(
+                    source="soundcloud",
+                    kind="song",
+                    title="Discovery Mix",
+                    artist="Daft Punk",
+                    album="Discovery (SoundCloud)",
+                    url="https://soundcloud.com/daft/discovery-mix",
+                    track_count=1,
+                    is_lossless=False,
+                )
+            ]
+
+            with (
+                patch("app.main.search_slskd_albums", new=AsyncMock(return_value=fake_slskd)),
+                patch("app.main.search_ytmusic_albums", return_value=fake_yt),
+                patch("app.main.search_ytmusic_songs", return_value=[]),
+                patch("app.main.search_soundcloud", return_value=fake_sc),
+                patch("app.main.search_archive_flac_albums", new=AsyncMock(return_value=[])),
+            ):
+                resp = client.post(
+                    "/api/search",
+                    json={"query": "Daft Punk Discovery", "kind": "all", "sources": ["slskd", "ytmusic", "soundcloud", "archive"]},
+                )
+                self.assertEqual(resp.status_code, 200, resp.text)
+                body = resp.json()
+                self.assertEqual(body["results"][0]["source"], "slskd")
+                self.assertEqual(body["source_counts"]["slskd"], 1)
+                self.assertEqual(body["source_counts"]["soundcloud"], 1)
+                self.assertLessEqual(body["source_counts"]["ytmusic"], 8)
+
+            fake_mb = [
+                {
+                    "mbid": "mbid-1234",
+                    "album_artist": "Daft Punk",
+                    "album": "Discovery",
+                    "year": "2001",
+                    "track_count": 14,
+                    "country": "FR",
+                    "cover_url": "https://coverartarchive.org/release/mbid-1234/front-1200",
+                }
+            ]
+            with patch("app.main.lookup_musicbrainz_release", new=AsyncMock(return_value=fake_mb)):
+                mb_resp = client.get("/api/metadata/lookup", params={"album_artist": "Daft Punk", "album": "Discovery"})
+                self.assertEqual(mb_resp.status_code, 200)
+                self.assertEqual(mb_resp.json()["releases"][0]["mbid"], "mbid-1234")
+
 
 if __name__ == "__main__":
     unittest.main()

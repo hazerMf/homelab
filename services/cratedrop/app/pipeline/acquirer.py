@@ -137,11 +137,154 @@ def score_search_result(query: str, result: SearchResult) -> float:
 
     # Slight preference for lossless and multi-track official albums when relevance ties
     if result.is_lossless:
-        score += 4.0
+        score += 8.0
     if result.kind == "album" and (result.track_count or 0) >= 2:
         score += 2.0
 
     return round(score, 2)
+
+
+_GENERIC_SLSK_DIRS = {
+    "",
+    ".",
+    "music",
+    "flac",
+    "mp3",
+    "mp3s",
+    "audio",
+    "albums",
+    "album",
+    "downloads",
+    "download",
+    "shared",
+    "share",
+    "complete",
+    "completed",
+    "library",
+    "soulseek",
+    "slsk",
+    "lossless",
+    "rips",
+    "cd",
+    "vinyl",
+    "web",
+    "media",
+    "songs",
+    "tracks",
+    "new",
+    "misc",
+}
+_RELEASE_NOISE_RE = re.compile(
+    r"\s*[\[\(][^\]\)]*(?:flac|mp3|320|256|v0|v2|web|cd|vinyl|24bit|16bit|24-96|24-48|16-44|lossless|hi-res|remaster(?:ed)?|deluxe|edition|explicit)[^\]\)]*[\]\)]",
+    re.IGNORECASE,
+)
+_YEAR_PREFIX_RE = re.compile(r"^\s*[\[\(]?((?:19|20)\d{2})[\]\)]?\s*[-–—.\s]+\s*(.+)$")
+_YEAR_ANY_RE = re.compile(r"[\[\(\s-]((?:19|20)\d{2})[\]\)\s-]")
+
+
+def parse_slskd_folder_metadata(folder_path: str) -> tuple[str, str, str]:
+    """Extract (artist, album, year) from a Soulseek directory path.
+
+    Handles common peer folder conventions:
+      - 'Music/FLAC/Nujabes/2005 - Modal Soul [FLAC]' -> ('Nujabes', 'Modal Soul', '2005')
+      - 'Shared/Daft Punk - Discovery (2001) [FLAC 16-44]' -> ('Daft Punk', 'Discovery', '2001')
+      - 'Audio/Radiohead/In Rainbows (2007)' -> ('Radiohead', 'In Rainbows', '2007')
+    """
+    normalized = folder_path.replace("\\", "/").strip("/")
+    parts = [p.strip() for p in normalized.split("/") if p.strip() and not p.startswith("@@")]
+    if not parts:
+        return ("", "", "")
+
+    leaf_raw = parts[-1]
+    parent_raw = parts[-2] if len(parts) >= 2 else ""
+
+    # Handle disc subfolders like 'CD1' / 'Disc 1' by stepping up one level
+    if re.fullmatch(r"(?:cd|disc|disk)\s*\d+", leaf_raw, flags=re.IGNORECASE) and len(parts) >= 2:
+        leaf_raw = parts[-2]
+        parent_raw = parts[-3] if len(parts) >= 3 else ""
+
+    year = ""
+    y_match = _YEAR_ANY_RE.search(f" {leaf_raw} ")
+    if y_match:
+        year = y_match.group(1)
+
+    leaf = _RELEASE_NOISE_RE.sub("", leaf_raw).strip()
+    leaf = re.sub(r"\s*[\[\(]\s*(?:19|20)\d{2}\s*[\]\)]\s*", " ", leaf).strip()
+
+    pref = _YEAR_PREFIX_RE.match(leaf)
+    if pref:
+        year = year or pref.group(1)
+        leaf = pref.group(2).strip()
+
+    artist = ""
+    album = leaf
+
+    # Case 1: 'Artist - Album' inside leaf folder name
+    dash_split = re.split(r"\s+[-–—]\s+", leaf, maxsplit=1)
+    if len(dash_split) == 2 and dash_split[0].strip() and dash_split[1].strip():
+        artist = dash_split[0].strip()
+        album = dash_split[1].strip()
+    elif parent_raw and parent_raw.lower() not in _GENERIC_SLSK_DIRS:
+        # Case 2: '<Artist>/<Album>' hierarchy
+        artist = _RELEASE_NOISE_RE.sub("", parent_raw).strip()
+
+    return (artist, album or leaf_raw, year)
+
+
+def search_soundcloud(
+    query: str,
+    settings: Settings,
+    limit: int = 6,
+    kind: str = "all",
+) -> list[SearchResult]:
+    """Search SoundCloud tracks/sets via yt-dlp's native scsearch extractor."""
+    clean_q = normalize_search_query(query)
+    opts = {
+        **_common_ytdlp_opts(settings),
+        "extract_flat": True,
+        "skip_download": True,
+    }
+    results: list[SearchResult] = []
+    with YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(f"scsearch{limit}:{clean_q}", download=False) or {}
+
+    for entry in info.get("entries") or []:
+        if not entry:
+            continue
+        url = str(entry.get("url") or entry.get("webpage_url") or "").strip()
+        if not url:
+            continue
+        title = str(entry.get("title") or "Untitled").strip()
+        uploader = _clean_artist_name(str(entry.get("uploader") or entry.get("channel") or ""))
+        dur_sec = entry.get("duration") or 0
+        dur_str = ""
+        if dur_sec:
+            mins, secs = divmod(int(dur_sec), 60)
+            dur_str = f"{mins}:{secs:02d}"
+        is_set = "/sets/" in url or (dur_sec and dur_sec >= 1500)
+        item_kind = "album" if is_set else "song"
+        if kind == "albums" and item_kind != "album":
+            continue
+        if kind == "songs" and item_kind != "song":
+            continue
+
+        hint = f"SoundCloud {'Set/Album' if is_set else 'Track'}" + (f" • {dur_str}" if dur_str else "")
+        results.append(
+            SearchResult(
+                source="soundcloud",
+                kind=item_kind,
+                title=title,
+                artist=uploader,
+                album=title if is_set else f"{title} (SoundCloud)",
+                url=url,
+                duration=dur_str,
+                track_count=None if is_set else 1,
+                quality_hint=hint,
+                is_lossless=False,
+                thumbnail_url=str(entry.get("thumbnail") or ""),
+            )
+        )
+    return results
 
 
 def _extract_artists(artists_field: Any) -> str:
@@ -436,12 +579,16 @@ async def search_slskd_albums(
         if not search_id:
             return []
 
-        # Poll briefly for P2P results
-        for _ in range(5):
+        # Poll P2P results up to ~12s; exit early once complete or plenty of peers answered
+        for poll_idx in range(8):
             await asyncio.sleep(1.5)
             status_resp = await client.get(f"{settings.slskd_url}/api/v0/searches/{search_id}")
-            if status_resp.status_code == 200 and status_resp.json().get("isComplete"):
-                break
+            if status_resp.status_code == 200:
+                st = status_resp.json() or {}
+                if st.get("isComplete"):
+                    break
+                if poll_idx >= 2 and int(st.get("responseCount") or 0) >= 8:
+                    break
 
         resp = await client.get(f"{settings.slskd_url}/api/v0/searches/{search_id}/responses")
         resp.raise_for_status()
@@ -462,23 +609,25 @@ async def search_slskd_albums(
 
         for folder, files in folders.items():
             is_album = len(files) >= 2
+            parsed_artist, parsed_album, parsed_year = parse_slskd_folder_metadata(folder)
             if kind == "albums" and not is_album:
                 continue
             if kind == "songs" and is_album:
                 # Offer individual matching tracks from peer folder
                 for f in files[:3]:
                     fname = str(f.get("filename") or "")
-                    base = Path(fname.replace("\\", "/")).stem
+                    base = re.sub(r"^\d{1,3}\s*[-._)]\s*", "", Path(fname.replace("\\", "/")).stem).strip()
                     is_flac = fname.lower().endswith(".flac")
                     items.append(
                         SearchResult(
                             source="slskd",
                             kind="song",
-                            title=base,
-                            artist=username,
-                            album=Path(folder).name or folder,
+                            title=base or Path(fname.replace("\\", "/")).stem,
+                            artist=parsed_artist,
+                            album=parsed_album,
+                            year=parsed_year,
                             track_count=1,
-                            quality_hint=f"Soulseek {'FLAC' if is_flac else 'Audio'} Track",
+                            quality_hint=f"Soulseek {'FLAC' if is_flac else 'Audio'} Track • peer: {username}",
                             is_lossless=is_flac,
                             slskd_username=username,
                             slskd_files=[{"filename": fname, "size": f.get("size", 0)}],
@@ -487,17 +636,17 @@ async def search_slskd_albums(
                 continue
 
             has_flac = any(str(x.get("filename", "")).lower().endswith(".flac") for x in files)
-            folder_name = Path(folder).name or folder
             if is_album:
                 items.append(
                     SearchResult(
                         source="slskd",
                         kind="album",
-                        title=folder_name,
-                        artist=username,
-                        album=folder_name,
+                        title=parsed_album,
+                        artist=parsed_artist,
+                        album=parsed_album,
+                        year=parsed_year,
                         track_count=len(files),
-                        quality_hint=f"Soulseek {'FLAC' if has_flac else 'Audio'} • {len(files)} tracks",
+                        quality_hint=f"Soulseek {'FLAC' if has_flac else 'Audio'} • {len(files)} tracks • peer: {username}",
                         is_lossless=has_flac,
                         slskd_username=username,
                         slskd_files=[{"filename": x["filename"], "size": x.get("size", 0)} for x in files],
@@ -506,15 +655,17 @@ async def search_slskd_albums(
             else:
                 f = files[0]
                 fname = str(f.get("filename") or "")
+                base = re.sub(r"^\d{1,3}\s*[-._)]\s*", "", Path(fname.replace("\\", "/")).stem).strip()
                 items.append(
                     SearchResult(
                         source="slskd",
                         kind="song",
-                        title=Path(fname.replace("\\", "/")).stem,
-                        artist=username,
-                        album=folder_name,
+                        title=base or Path(fname.replace("\\", "/")).stem,
+                        artist=parsed_artist,
+                        album=parsed_album,
+                        year=parsed_year,
                         track_count=1,
-                        quality_hint=f"Soulseek {'FLAC' if has_flac else 'Audio'} Track",
+                        quality_hint=f"Soulseek {'FLAC' if has_flac else 'Audio'} Track • peer: {username}",
                         is_lossless=has_flac,
                         slskd_username=username,
                         slskd_files=[{"filename": fname, "size": f.get("size", 0)}],

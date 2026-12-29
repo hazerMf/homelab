@@ -5,7 +5,7 @@ import asyncio
 import json
 import shutil
 from pathlib import Path
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
@@ -30,10 +30,12 @@ from app.pipeline.acquirer import (
     score_search_result,
     search_archive_flac_albums,
     search_slskd_albums,
+    search_soundcloud,
     search_ytmusic_albums,
     search_ytmusic_songs,
 )
 from app.pipeline.artwork import square_crop_image
+from app.pipeline.metadata_lookup import fetch_musicbrainz_tracks, lookup_musicbrainz_release
 from app.worker import CrateWorker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -117,31 +119,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not query:
             raise HTTPException(status_code=400, detail="Search query cannot be empty")
 
-        tasks = []
+        named_tasks: list[tuple[str, Any]] = []
         if "slskd" in payload.sources and cfg.slskd_configured:
-            tasks.append(search_slskd_albums(query, cfg, kind=payload.kind))
+            named_tasks.append(("slskd", search_slskd_albums(query, cfg, limit=12, kind=payload.kind)))
         if "ytmusic" in payload.sources:
             if payload.kind in ("all", "albums"):
-                tasks.append(asyncio.to_thread(search_ytmusic_albums, query, cfg, 6))
+                named_tasks.append(("ytmusic", asyncio.to_thread(search_ytmusic_albums, query, cfg, 6)))
             if payload.kind in ("all", "songs"):
-                tasks.append(asyncio.to_thread(search_ytmusic_songs, query, cfg, 8))
+                named_tasks.append(("ytmusic", asyncio.to_thread(search_ytmusic_songs, query, cfg, 6)))
+        if "soundcloud" in payload.sources:
+            named_tasks.append(("soundcloud", asyncio.to_thread(search_soundcloud, query, cfg, 6, payload.kind)))
         if "archive" in payload.sources and payload.kind in ("all", "albums"):
-            tasks.append(search_archive_flac_albums(query, 6))
+            named_tasks.append(("archive", search_archive_flac_albums(query, 6)))
 
-        gathered = await asyncio.gather(*tasks, return_exceptions=True)
+        gathered = await asyncio.gather(*(t for _, t in named_tasks), return_exceptions=True)
         raw_results = []
         errors = []
-        for outcome in gathered:
+        for (src_name, _), outcome in zip(named_tasks, gathered):
             if isinstance(outcome, Exception):
-                errors.append(str(outcome))
+                errors.append(f"{src_name}: {outcome}")
             else:
                 raw_results.extend(outcome)
 
-        # Deduplicate by URL (or slskd username+title) and score relevance
+        # Deduplicate by URL (or slskd username+album+title) and score relevance
         seen_keys: set[str] = set()
         scored = []
         for item in raw_results:
-            dedup_key = item.url or f"{item.source}:{item.slskd_username}:{item.title}"
+            dedup_key = item.url or f"{item.source}:{item.slskd_username}:{item.album}:{item.title}"
             if dedup_key in seen_keys:
                 continue
             seen_keys.add(dedup_key)
@@ -150,17 +154,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # Filter out completely unrelated noise (0% query token match) when good matches exist
         relevant = [r for r in scored if r.relevance_score > 0.0]
-        final_items = relevant if relevant else scored
+        pool = relevant if relevant else scored
 
-        # Rank primarily by relevance score (so exact matches always win), then lossless
-        final_items.sort(key=lambda r: (-r.relevance_score, not r.is_lossless))
+        # Guarantee fair per-source slots so YT Music never crowds out slskd/SoundCloud/Archive
+        per_source_cap = {"slskd": 8, "ytmusic": 8, "soundcloud": 5, "archive": 4}
+        by_source: dict[str, list] = {}
+        for item in pool:
+            by_source.setdefault(item.source, []).append(item)
+
+        balanced = []
+        for src, items in by_source.items():
+            items.sort(key=lambda r: (-r.relevance_score, not r.is_lossless, -(r.track_count or 0)))
+            balanced.extend(items[: per_source_cap.get(src, 6)])
+
+        balanced.sort(key=lambda r: (-r.relevance_score, not r.is_lossless))
+        final_items = balanced[:24]
+
+        source_counts: dict[str, int] = {}
+        for item in final_items:
+            source_counts[item.source] = source_counts.get(item.source, 0) + 1
 
         return {
             "query": query,
             "kind": payload.kind,
-            "results": [r.model_dump() for r in final_items[:16]],
+            "results": [r.model_dump() for r in final_items],
+            "source_counts": source_counts,
             "errors": errors,
         }
+
+    @app.get("/api/metadata/lookup")
+    async def metadata_lookup(album_artist: str = "", album: str = "") -> dict:
+        try:
+            releases = await lookup_musicbrainz_release(album_artist, album)
+            return {"releases": releases}
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"MusicBrainz lookup failed: {exc}") from exc
+
+    @app.get("/api/metadata/release/{mbid}")
+    async def metadata_release_tracks(mbid: str) -> dict:
+        try:
+            tracks = await fetch_musicbrainz_tracks(mbid)
+            return {"mbid": mbid, "tracks": tracks}
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"MusicBrainz tracklist failed: {exc}") from exc
 
     @app.post("/api/slskd/download")
     async def slskd_download(payload: SlskdDownloadRequest) -> dict:

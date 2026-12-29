@@ -66,6 +66,8 @@
 
   // --- Search Mode (Albums & Songs) ------------------------------------------
   let searchKind = 'all';
+  let lastSearchResults = [];
+  let activeSourceFilter = 'all';
 
   $$('.kind-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -81,26 +83,57 @@
     });
   });
 
-  $('#search-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const query = $('#search-input').value.trim();
-    if (!query) return;
-    const sources = $$('.src-chk:checked').map((c) => c.value);
-    const box = $('#search-results');
-    box.innerHTML = '<div class="text-xs text-slate-400">Searching sources...</div>';
+  function renderSearchFilterBar(results) {
+    const bar = $('#search-filters');
+    if (!results.length) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    const counts = { all: results.length, lossless: results.filter((r) => r.is_lossless).length };
+    results.forEach((r) => { counts[r.source] = (counts[r.source] || 0) + 1; });
 
-    const resp = await fetch('/api/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, kind: searchKind, sources }),
+    const pills = [
+      { key: 'all', label: `All (${counts.all})` },
+      ...(counts.lossless ? [{ key: 'lossless', label: `Lossless Only (${counts.lossless})` }] : []),
+      ...(counts.slskd ? [{ key: 'slskd', label: `slskd (${counts.slskd})` }] : []),
+      ...(counts.ytmusic ? [{ key: 'ytmusic', label: `YT Music (${counts.ytmusic})` }] : []),
+      ...(counts.soundcloud ? [{ key: 'soundcloud', label: `SoundCloud (${counts.soundcloud})` }] : []),
+      ...(counts.archive ? [{ key: 'archive', label: `Archive.org (${counts.archive})` }] : []),
+    ];
+
+    bar.classList.remove('hidden');
+    bar.innerHTML = pills.map((p) => `
+      <button type="button" data-filter="${p.key}" class="src-filter-btn px-2.5 py-1 rounded-full border ${
+        activeSourceFilter === p.key
+          ? 'border-sky-400 bg-sky-500/20 text-sky-200 font-semibold'
+          : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+      }">${p.label}</button>
+    `).join('');
+
+    $$('.src-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSourceFilter = btn.dataset.filter;
+        renderSearchFilterBar(lastSearchResults);
+        renderSearchResultsList();
+      });
     });
-    const data = await resp.json();
-    if (!data.results || data.results.length === 0) {
-      box.innerHTML = '<div class="text-xs text-slate-400">No matches found. Try fewer words or switch between All / Albums / Songs.</div>';
+  }
+
+  function renderSearchResultsList() {
+    const box = $('#search-results');
+    const visible = lastSearchResults.filter((r) => {
+      if (activeSourceFilter === 'all') return true;
+      if (activeSourceFilter === 'lossless') return Boolean(r.is_lossless);
+      return r.source === activeSourceFilter;
+    });
+
+    if (!visible.length) {
+      box.innerHTML = '<div class="text-xs text-slate-400">No matches in this filter. Try switching filter or checking more sources.</div>';
       return;
     }
 
-    box.innerHTML = data.results.map((r, idx) => {
+    box.innerHTML = visible.map((r, idx) => {
       const isSong = r.kind === 'song';
       const kindBadge = isSong
         ? '<span class="px-2 py-0.5 text-[10px] font-semibold uppercase rounded bg-violet-500/20 text-violet-300">SONG</span>'
@@ -139,7 +172,7 @@
 
     $$('.fetch-result-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const item = data.results[Number(btn.dataset.resultIdx)];
+        const item = visible[Number(btn.dataset.resultIdx)];
         if (item.source === 'slskd') {
           const r = await fetch('/api/slskd/download', {
             method: 'POST',
@@ -170,7 +203,7 @@
 
     $$('.fetch-full-album-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const item = data.results[Number(btn.dataset.albumIdx)];
+        const item = visible[Number(btn.dataset.albumIdx)];
         const r = await fetch('/api/jobs/ytmusic-album', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -188,6 +221,33 @@
         refreshJobs();
       });
     });
+  }
+
+  $('#search-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const query = $('#search-input').value.trim();
+    if (!query) return;
+    const sources = $$('.src-chk:checked').map((c) => c.value);
+    const box = $('#search-results');
+    const warnBox = $('#search-warnings');
+    warnBox.classList.add('hidden');
+    warnBox.textContent = '';
+    activeSourceFilter = 'all';
+    box.innerHTML = '<div class="text-xs text-slate-400">Searching sources (slskd P2P can take up to ~10s)...</div>';
+
+    const resp = await fetch('/api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, kind: searchKind, sources }),
+    });
+    const data = await resp.json();
+    if (data.errors && data.errors.length) {
+      warnBox.classList.remove('hidden');
+      warnBox.textContent = `Source notice: ${data.errors.join(' | ')}`;
+    }
+    lastSearchResults = data.results || [];
+    renderSearchFilterBar(lastSearchResults);
+    renderSearchResultsList();
   });
 
   // --- Inbox & ZIP Mode ------------------------------------------------------
@@ -390,6 +450,71 @@
     fd.append('file', file);
     const resp = await fetch(`/api/jobs/${activeJobId}/cover`, { method: 'POST', body: fd });
     if (resp.ok) $('#cover-preview').src = `/api/jobs/${activeJobId}/cover?t=${Date.now()}`;
+  });
+
+  // --- MusicBrainz + Cover Art Archive Auto-Fill -----------------------------
+  $('#mb-lookup-btn').addEventListener('click', async () => {
+    const artist = $('#meta-album-artist').value.trim();
+    const album = $('#meta-album').value.trim();
+    const box = $('#mb-matches');
+    box.classList.remove('hidden');
+    box.innerHTML = '<div class="text-slate-400">Querying MusicBrainz &amp; Cover Art Archive...</div>';
+
+    const qs = new URLSearchParams({ album_artist: artist, album });
+    const resp = await fetch(`/api/metadata/lookup?${qs}`);
+    const data = await resp.json();
+    if (!resp.ok || !data.releases || !data.releases.length) {
+      box.innerHTML = '<div class="text-slate-400">No MusicBrainz releases matched. Try refining AlbumArtist / Album first.</div>';
+      return;
+    }
+
+    box.innerHTML = `
+      <div class="flex items-center justify-between text-slate-400 mb-1">
+        <span>Pick a MusicBrainz release to auto-fill tags &amp; cover art:</span>
+        <button type="button" id="mb-close" class="hover:text-white">✕</button>
+      </div>
+      ${data.releases.map((rel, idx) => `
+        <div class="flex items-center justify-between gap-3 py-1.5 border-t border-slate-800">
+          <div class="min-w-0">
+            <div class="text-slate-200 font-medium truncate">${esc(rel.album_artist)} — ${esc(rel.album)} ${rel.year ? `(${esc(rel.year)})` : ''}</div>
+            <div class="text-[11px] text-slate-400">${rel.track_count || '?'} tracks${rel.country ? ` • ${esc(rel.country)}` : ''}</div>
+          </div>
+          <button type="button" data-mb-idx="${idx}" class="mb-apply-btn px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold">Apply</button>
+        </div>
+      `).join('')}
+    `;
+
+    $('#mb-close').onclick = () => box.classList.add('hidden');
+    $$('.mb-apply-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const rel = data.releases[Number(btn.dataset.mbIdx)];
+        if (rel.album_artist) $('#meta-album-artist').value = rel.album_artist;
+        if (rel.album) $('#meta-album').value = rel.album;
+        if (rel.year) $('#meta-year').value = rel.year;
+        if (rel.cover_url) $('#cover-url-override').value = rel.cover_url;
+
+        // Also apply clean track titles if track count aligns
+        try {
+          const trResp = await fetch(`/api/metadata/release/${rel.mbid}`);
+          if (trResp.ok) {
+            const trData = await trResp.json();
+            const mbTracks = trData.tracks || [];
+            const rows = $$('.rv-row');
+            if (mbTracks.length === rows.length) {
+              rows.forEach((row, i) => {
+                row.querySelector('.rv-disc').value = mbTracks[i].disc_number || 1;
+                row.querySelector('.rv-num').value = mbTracks[i].track_number || (i + 1);
+                if (mbTracks[i].title) row.querySelector('.rv-title').value = mbTracks[i].title;
+                if (mbTracks[i].artist) row.querySelector('.rv-artist').value = mbTracks[i].artist;
+              });
+            }
+          }
+        } catch (_) {
+          // Keep existing track rows if tracklist fetch fails
+        }
+        box.classList.add('hidden');
+      });
+    });
   });
 
   $('#commit-btn').addEventListener('click', async () => {

@@ -84,11 +84,14 @@
             <button type="button" data-kind="songs" class="kind-btn px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white">Songs</button>
           </div>
           <div class="flex flex-wrap gap-4 text-xs text-slate-300">
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-emerald-400" value="slskd" {{ 'checked' if slskd_configured else '' }} /> slskd (FLAC)</label>
             <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="ytmusic" checked /> YT Music</label>
-            <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="slskd" {{ 'checked' if slskd_configured else '' }} /> slskd (FLAC)</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-orange-400" value="soundcloud" checked /> SoundCloud</label>
             <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="archive" checked /> Archive.org (FLAC)</label>
           </div>
         </div>
+        <div id="search-filters" class="hidden flex flex-wrap items-center gap-2 text-xs"></div>
+        <div id="search-warnings" class="hidden text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2"></div>
         <div id="search-results" class="space-y-2"></div>
       </div>
 
@@ -167,8 +170,14 @@
             <h3 class="text-base font-semibold text-white">Subsonic Metadata &amp; Cover Art Review</h3>
             <p class="text-xs text-slate-400">Locks unified AlbumArtist, moves featured artists into Title, embeds 1:1 cover.jpg, and strips junk files.</p>
           </div>
-          <div id="quality-summary" class="flex flex-wrap gap-2 text-xs"></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="mb-lookup-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-medium border border-slate-700">
+              Auto-Fill from MusicBrainz
+            </button>
+            <div id="quality-summary" class="flex flex-wrap gap-2 text-xs"></div>
+          </div>
         </div>
+        <div id="mb-matches" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 text-xs"></div>
 
         <div class="grid sm:grid-cols-[180px_1fr] gap-5">
           <!-- Cover Art Box -->

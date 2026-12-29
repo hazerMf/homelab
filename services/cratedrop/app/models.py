@@ -75,16 +75,19 @@ class YtMusicAlbumJobRequest(BaseModel):
     cover_url: str = ""
 
 
+SearchSource = Literal["ytmusic", "slskd", "soundcloud", "archive"]
+
+
 class SearchRequest(BaseModel):
     query: str
     kind: Literal["all", "albums", "songs"] = "all"
-    sources: list[Literal["ytmusic", "slskd", "archive"]] = Field(
-        default_factory=lambda: ["ytmusic", "slskd", "archive"]
+    sources: list[SearchSource] = Field(
+        default_factory=lambda: ["slskd", "ytmusic", "soundcloud", "archive"]
     )
 
 
 class SearchResult(BaseModel):
-    source: Literal["ytmusic", "slskd", "archive"]
+    source: SearchSource
     kind: Literal["album", "song"] = "album"
     title: str
     artist: str = ""
