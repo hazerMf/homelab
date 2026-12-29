@@ -64,10 +64,20 @@ class UrlJobRequest(BaseModel):
     album_artist: str = ""
     album: str = ""
     year: str = ""
+    cover_url: str = ""
+
+
+class YtMusicAlbumJobRequest(BaseModel):
+    browse_id: str
+    album_artist: str = ""
+    album: str = ""
+    year: str = ""
+    cover_url: str = ""
 
 
 class SearchRequest(BaseModel):
     query: str
+    kind: Literal["all", "albums", "songs"] = "all"
     sources: list[Literal["ytmusic", "slskd", "archive"]] = Field(
         default_factory=lambda: ["ytmusic", "slskd", "archive"]
     )
@@ -75,15 +85,19 @@ class SearchRequest(BaseModel):
 
 class SearchResult(BaseModel):
     source: Literal["ytmusic", "slskd", "archive"]
+    kind: Literal["album", "song"] = "album"
     title: str
     artist: str = ""
     album: str = ""
     url: str = ""
     year: str = ""
+    duration: str = ""
     track_count: Optional[int] = None
     quality_hint: str = ""
     is_lossless: bool = False
     thumbnail_url: str = ""
+    album_browse_id: str = ""
+    relevance_score: float = 0.0
     slskd_username: str = ""
     slskd_files: list[dict] = Field(default_factory=list)
 

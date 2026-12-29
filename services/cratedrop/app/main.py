@@ -21,13 +21,17 @@ from app.models import (
     SlskdDownloadRequest,
     SplitSubmitRequest,
     UrlJobRequest,
+    YtMusicAlbumJobRequest,
 )
 from app.pipeline.acquirer import (
     enqueue_slskd_download,
     list_inbox_folders,
+    resolve_ytmusic_album_browse_id,
+    score_search_result,
     search_archive_flac_albums,
     search_slskd_albums,
     search_ytmusic_albums,
+    search_ytmusic_songs,
 )
 from app.pipeline.artwork import square_crop_image
 from app.worker import CrateWorker
@@ -84,6 +88,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "album_artist": payload.album_artist,
             "album": payload.album,
             "year": payload.year,
+            "cover_url": payload.cover_url,
+        }
+        bg.add_task(worker.run_url_job, job["id"], url, hints)
+        return job
+
+    @app.post("/api/jobs/ytmusic-album")
+    async def create_ytmusic_album_job(payload: YtMusicAlbumJobRequest, bg: BackgroundTasks) -> dict:
+        try:
+            resolved = await asyncio.to_thread(resolve_ytmusic_album_browse_id, payload.browse_id.strip())
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not resolve album: {exc}") from exc
+
+        url = resolved["url"]
+        job = store.create_job(mode="ytmusic", source_input=url, staging_root=cfg.staging_dir)
+        hints = {
+            "album_artist": payload.album_artist or resolved.get("album_artist", ""),
+            "album": payload.album or resolved.get("album", ""),
+            "year": payload.year or resolved.get("year", ""),
+            "cover_url": payload.cover_url or resolved.get("cover_url", ""),
         }
         bg.add_task(worker.run_url_job, job["id"], url, hints)
         return job
@@ -96,24 +119,48 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         tasks = []
         if "slskd" in payload.sources and cfg.slskd_configured:
-            tasks.append(search_slskd_albums(query, cfg))
-        if "archive" in payload.sources:
-            tasks.append(search_archive_flac_albums(query))
+            tasks.append(search_slskd_albums(query, cfg, kind=payload.kind))
         if "ytmusic" in payload.sources:
-            tasks.append(asyncio.to_thread(search_ytmusic_albums, query, cfg))
+            if payload.kind in ("all", "albums"):
+                tasks.append(asyncio.to_thread(search_ytmusic_albums, query, cfg, 6))
+            if payload.kind in ("all", "songs"):
+                tasks.append(asyncio.to_thread(search_ytmusic_songs, query, cfg, 8))
+        if "archive" in payload.sources and payload.kind in ("all", "albums"):
+            tasks.append(search_archive_flac_albums(query, 6))
 
         gathered = await asyncio.gather(*tasks, return_exceptions=True)
-        results = []
+        raw_results = []
         errors = []
         for outcome in gathered:
             if isinstance(outcome, Exception):
                 errors.append(str(outcome))
             else:
-                results.extend([r.model_dump() for r in outcome])
+                raw_results.extend(outcome)
 
-        # Prioritize lossless releases first, then albums with more tracks
-        results.sort(key=lambda r: (not r.get("is_lossless", False), -(r.get("track_count") or 0)))
-        return {"query": query, "results": results, "errors": errors}
+        # Deduplicate by URL (or slskd username+title) and score relevance
+        seen_keys: set[str] = set()
+        scored = []
+        for item in raw_results:
+            dedup_key = item.url or f"{item.source}:{item.slskd_username}:{item.title}"
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+            item.relevance_score = score_search_result(query, item)
+            scored.append(item)
+
+        # Filter out completely unrelated noise (0% query token match) when good matches exist
+        relevant = [r for r in scored if r.relevance_score > 0.0]
+        final_items = relevant if relevant else scored
+
+        # Rank primarily by relevance score (so exact matches always win), then lossless
+        final_items.sort(key=lambda r: (-r.relevance_score, not r.is_lossless))
+
+        return {
+            "query": query,
+            "kind": payload.kind,
+            "results": [r.model_dump() for r in final_items[:16]],
+            "errors": errors,
+        }
 
     @app.post("/api/slskd/download")
     async def slskd_download(payload: SlskdDownloadRequest) -> dict:

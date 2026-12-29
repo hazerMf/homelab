@@ -41,6 +41,11 @@
         href: https://REPLACE_WITH_TAILSCALE_HOSTNAME.ts.net
         description: Password manager (HTTPS via Tailscale Serve)
         container: vaultwarden
+    - Actual Budget:
+        icon: actual-budget.png
+        href: https://REPLACE_WITH_TAILSCALE_HOSTNAME.ts.net:5006
+        description: Personal finance sync server (HTTPS via Tailscale Serve)
+        container: actual-server
 
 - Monitoring & Ops:
     - Beszel:

@@ -39,6 +39,7 @@ What `sudo ./homelab.sh up` does automatically (and safely on re-runs):
 |---|---|---|
 | **Homepage** | `http://dash.home.arpa` | Central dashboard & live container status |
 | **Vaultwarden** | `https://<machine>.<tailnet>.ts.net` | Password manager (free trusted HTTPS via Tailscale Serve) |
+| **Actual Budget** | `https://<machine>.<tailnet>.ts.net:5006` | Personal finance sync server (free trusted HTTPS via Tailscale Serve) |
 | **Navidrome** | `http://music.home.arpa` | Music streaming server (Subsonic API) |
 | **CrateDrop** | `http://crate.home.arpa` | Album-first music fetcher, timestamp splitter & Subsonic tag sanitizer |
 | **Slskd** | `http://slskd.home.arpa` | Soulseek daemon (lossless FLAC search & downloads to `music/inbox`) |
@@ -101,7 +102,7 @@ homelab/
 ├── .env.example                # Documented configuration template
 ├── stacks/
 │   ├── core/                   # Pi-hole v6 + Caddy (HTTP *.home.arpa)
-│   ├── apps/                   # Vaultwarden, Navidrome, Slskd, CrateDrop, Syncthing
+│   ├── apps/                   # Vaultwarden, Actual Budget, Navidrome, Slskd, CrateDrop, Syncthing
 │   └── ops/                    # Beszel, Homepage, Uptime Kuma, Dockge, DIUN, Autoheal
 ├── services/
 │   └── cratedrop/              # Custom self-hosted FastAPI music fetcher & Subsonic sanitizer

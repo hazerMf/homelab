@@ -1,7 +1,7 @@
 # =============================================================================
-# Applications Stack: Vaultwarden, Navidrome, Slskd, CrateDrop, Syncthing
+# Applications Stack: Vaultwarden, Actual Budget, Navidrome, Slskd, CrateDrop, Syncthing
 # =============================================================================
-# - Vaultwarden binds ONLY to 127.0.0.1 for `tailscale serve` HTTPS.
+# - Vaultwarden & Actual Budget bind ONLY to 127.0.0.1 for `tailscale serve` HTTPS.
 # - Navidrome mounts the curated music library read-only (:ro).
 # - Slskd writes downloads to a separate staging inbox folder.
 # - CrateDrop fetches/splits/sanitizes albums and imports into music/library.
@@ -39,11 +39,39 @@ services:
     networks:
       - homelab_net
 
+  actual-server:
+    image: docker.io/actualbudget/actual-server:latest
+    container_name: actual-server
+    restart: unless-stopped
+    ports:
+      # Loopback-only: served over trusted HTTPS by `tailscale serve --https=5006`
+      # (Required by browser SharedArrayBuffer + protects financial sync data)
+      - "127.0.0.1:${ACTUAL_PORT:-5006}:5006"
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${APPDATA_ROOT:-/srv/appdata}/actual:/data
+    healthcheck:
+      test: ["CMD-SHELL", "node scripts/health-check.js"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      autoheal: "true"
+      diun.enable: "true"
+      homelab.stack: "apps"
+      homelab.critical: "true"
+    networks:
+      - homelab_net
+
   navidrome:
     image: deluan/navidrome:latest
     container_name: navidrome
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "4533:4533/tcp"
     environment:
       TZ: ${TZ:-UTC}
       ND_SCANSCHEDULE: 1h

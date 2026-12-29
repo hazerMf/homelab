@@ -433,5 +433,131 @@ class TestFfmpegSplitterAndFlacPipeline(unittest.TestCase):
             self.assertEqual(flac.pictures[0].mime, "image/jpeg")
 
 
+class TestAlbumSearchSources(unittest.TestCase):
+    def test_ytmusic_official_album_playlist_search(self) -> None:
+        from app.pipeline import acquirer
+
+        class FakeYTMusic:
+            def search(self, query: str, filter: str = "", limit: int = 8) -> list[dict]:
+                assert filter == "albums"
+                return [
+                    {
+                        "browseId": "MPREb_fake123",
+                        "title": "Discovery",
+                        "artists": [{"name": "Daft Punk - Topic"}],
+                        "year": "2001",
+                        "thumbnails": [{"url": "https://lh3.googleusercontent.com/abc=w226-h226-l90-rj", "width": 226}],
+                    }
+                ]
+
+            def get_album(self, browse_id: str) -> dict:
+                assert browse_id == "MPREb_fake123"
+                return {
+                    "audioPlaylistId": "OLAK5uy_fakealbumplaylist",
+                    "trackCount": 14,
+                    "year": "2001",
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = Settings(
+                data_dir=root / "data",
+                staging_dir=root / "staging",
+                music_dir=root / "music",
+                inbox_dir=root / "inbox",
+                cookies_file=root / "cookies.txt",
+                navidrome_url="",
+                navidrome_user="",
+                navidrome_password="",
+                slskd_url="",
+                slskd_api_key="",
+                cover_min_size=800,
+                low_bitrate_warn_kbps=192,
+            )
+            with patch.object(acquirer, "YTMusic", FakeYTMusic):
+                results = acquirer.search_ytmusic_albums("Daft Punk Discovery", settings, limit=5)
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].url, "https://music.youtube.com/playlist?list=OLAK5uy_fakealbumplaylist")
+        self.assertEqual(results[0].artist, "Daft Punk")
+        self.assertEqual(results[0].track_count, 14)
+        self.assertEqual(results[0].year, "2001")
+        self.assertIn("w1200-h1200", results[0].thumbnail_url)
+
+    def test_ytmusic_song_search_and_relevance_scoring(self) -> None:
+        from app.models import SearchResult
+        from app.pipeline import acquirer
+
+        self.assertEqual(acquirer.normalize_search_query("Nujabes - Feather"), "Nujabes Feather")
+
+        good_song = SearchResult(
+            source="ytmusic",
+            kind="song",
+            title="Feather (feat. Cise Starr)",
+            artist="Nujabes",
+            album="Modal Soul",
+        )
+        weak_song = SearchResult(
+            source="ytmusic",
+            kind="song",
+            title="Feather",
+            artist="Florin",
+            album="Other Album",
+        )
+        unrelated = SearchResult(
+            source="ytmusic",
+            kind="album",
+            title="All Eyez On Me",
+            artist="2Pac",
+            album="All Eyez On Me",
+        )
+
+        s_good = acquirer.score_search_result("Nujabes - Feather", good_song)
+        s_weak = acquirer.score_search_result("Nujabes - Feather", weak_song)
+        s_none = acquirer.score_search_result("Nujabes - Feather", unrelated)
+        self.assertGreater(s_good, s_weak)
+        self.assertEqual(s_none, 0.0)
+
+        class FakeYTMusicSongs:
+            def search(self, query: str, filter: str = "", limit: int = 10) -> list[dict]:
+                assert filter == "songs"
+                return [
+                    {
+                        "videoId": "0_M2JX-Olv8",
+                        "title": "Feather (feat. Cise Starr & Akin Yai)",
+                        "artists": [{"name": "Nujabes"}],
+                        "album": {"name": "Modal Soul", "id": "MPREb_jsHyTISZ9XL"},
+                        "duration": "2:56",
+                        "thumbnails": [{"url": "https://yt3.googleusercontent.com/x=w120-h120-l90-rj", "width": 120}],
+                    }
+                ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = Settings(
+                data_dir=root / "data",
+                staging_dir=root / "staging",
+                music_dir=root / "music",
+                inbox_dir=root / "inbox",
+                cookies_file=root / "cookies.txt",
+                navidrome_url="",
+                navidrome_user="",
+                navidrome_password="",
+                slskd_url="",
+                slskd_api_key="",
+                cover_min_size=800,
+                low_bitrate_warn_kbps=192,
+            )
+            with patch.object(acquirer, "YTMusic", FakeYTMusicSongs):
+                songs = acquirer.search_ytmusic_songs("Nujabes - Feather", settings, limit=5)
+
+        self.assertEqual(len(songs), 1)
+        self.assertEqual(songs[0].kind, "song")
+        self.assertEqual(songs[0].url, "https://music.youtube.com/watch?v=0_M2JX-Olv8")
+        self.assertEqual(songs[0].album, "Modal Soul")
+        self.assertEqual(songs[0].album_browse_id, "MPREb_jsHyTISZ9XL")
+        self.assertEqual(songs[0].duration, "2:56")
+
+
 if __name__ == "__main__":
     unittest.main()

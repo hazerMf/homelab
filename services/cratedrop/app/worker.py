@@ -113,7 +113,11 @@ class CrateWorker:
             raise RuntimeError("No supported audio files were found after acquisition.")
 
         # Prepare square cover art right away so the Review Card displays a live preview
-        cover_url = str((info or {}).get("thumbnail") or "")
+        cover_url = str((hints or {}).get("cover_url") or (info or {}).get("thumbnail") or "")
+        if not cover_url and isinstance(info, dict):
+            entries = info.get("entries") or []
+            if entries and isinstance(entries[0], dict):
+                cover_url = str(entries[0].get("thumbnail") or "")
         cover = await prepare_cover_art(
             staging_dir,
             cover_url=cover_url,

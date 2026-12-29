@@ -81,8 +81,9 @@ main() {
 
   mkdir -p "${STAGING_DIR}"
 
-  # 1. Safe online SQLite dump for Vaultwarden (and Uptime Kuma if present)
+  # 1. Safe online SQLite dumps for Vaultwarden, Actual Budget, and Uptime Kuma
   backup_sqlite_safe "${APPDATA_ROOT}/vaultwarden/db.sqlite3" "${STAGING_DIR}/vaultwarden-db.sqlite3"
+  backup_sqlite_safe "${APPDATA_ROOT}/actual/account.sqlite" "${STAGING_DIR}/actual-account.sqlite"
   backup_sqlite_safe "${APPDATA_ROOT}/uptime-kuma/kuma.db" "${STAGING_DIR}/uptime-kuma.db"
 
   # 2. Initialize Restic repository if it doesn't exist yet
@@ -112,6 +113,7 @@ main() {
   if run_cmd restic backup \
     --tag homelab \
     --exclude "${APPDATA_ROOT}/vaultwarden/db.sqlite3*" \
+    --exclude "${APPDATA_ROOT}/actual/account.sqlite*" \
     --exclude "${APPDATA_ROOT}/uptime-kuma/kuma.db*" \
     --exclude "${APPDATA_ROOT}/navidrome/cache" \
     --exclude "**/cache/**" \

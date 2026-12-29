@@ -16,6 +16,7 @@ CRITICAL_HEALTHCHECK_SERVICES = {
     "pihole",
     "caddy",
     "vaultwarden",
+    "actual-server",
     "navidrome",
     "slskd",
     "cratedrop",
@@ -69,7 +70,7 @@ class TestComposeStacks(unittest.TestCase):
     def test_expected_services_present(self) -> None:
         expected = {
             "core": {"pihole", "caddy"},
-            "apps": {"vaultwarden", "navidrome", "slskd", "cratedrop", "syncthing"},
+            "apps": {"vaultwarden", "actual-server", "navidrome", "slskd", "cratedrop", "syncthing"},
             "ops": {"beszel", "beszel-agent", "homepage", "uptime-kuma", "dockge", "diun", "autoheal"},
         }
         for stack, expected_svcs in expected.items():
@@ -125,6 +126,16 @@ class TestComposeStacks(unittest.TestCase):
             ports[0].get("host_ip"),
             "127.0.0.1",
             "SECURITY: Vaultwarden MUST bind strictly to 127.0.0.1 (served via Tailscale HTTPS)",
+        )
+
+    def test_actual_server_bound_strictly_to_loopback(self) -> None:
+        actual = self.rendered["apps"]["services"]["actual-server"]
+        ports = actual.get("ports", [])
+        self.assertEqual(len(ports), 1, "actual-server must expose exactly one loopback port")
+        self.assertEqual(
+            ports[0].get("host_ip"),
+            "127.0.0.1",
+            "SECURITY: actual-server MUST bind strictly to 127.0.0.1 (served via Tailscale HTTPS for SharedArrayBuffer)",
         )
 
     def test_navidrome_and_slskd_music_library_readonly(self) -> None:

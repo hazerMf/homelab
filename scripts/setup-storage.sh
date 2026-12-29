@@ -18,6 +18,7 @@ APPDATA_DIRS=(
   "${APPDATA_ROOT}/caddy/data"
   "${APPDATA_ROOT}/caddy/config"
   "${APPDATA_ROOT}/vaultwarden"
+  "${APPDATA_ROOT}/actual"
   "${APPDATA_ROOT}/navidrome"
   "${APPDATA_ROOT}/slskd"
   "${APPDATA_ROOT}/cratedrop/data"

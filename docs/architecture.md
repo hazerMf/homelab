@@ -14,7 +14,7 @@ flowchart TD
     end
 
     subgraph Host["Host OS: Debian / Ubuntu Server (Static IP e.g. 192.168.1.50)"]
-        TS["Host: Tailscale + Tailscale Serve (Free HTTPS for Vaultwarden)"]
+        TS["Host: Tailscale + Tailscale Serve (Free HTTPS: Vaultwarden :443, Actual :5006)"]
         SMB["Host: Samba (NAS Shares)"]
         WD["Host: Systemd Watchdog (5m) + Restic Backups (Daily)"]
 
@@ -25,6 +25,7 @@ flowchart TD
             end
             subgraph Apps["stacks/apps"]
                 VW["Vaultwarden (127.0.0.1:8080)"]
+                AB["Actual Budget (127.0.0.1:5006)"]
                 ND["Navidrome (:4533)"]
                 CD["CrateDrop (:8000)"]
                 SL["Slskd (:5030, :50300)"]
@@ -49,7 +50,8 @@ flowchart TD
     LAN --> PH
     Remote --> TS --> PH
     LAN --> Caddy
-    TS -->|"Free Let's Encrypt HTTPS"| VW
+    TS -->|"Free Let's Encrypt HTTPS (:443)"| VW
+    TS -->|"Free Let's Encrypt HTTPS (:5006)"| AB
     TS --> Caddy
     LAN --> SMB
     TS --> SMB
@@ -79,7 +81,7 @@ flowchart TD
 ## 2. Networking Design (Zero Domain, Zero Open Ports)
 
 ### Why No Custom Domain Is Needed
-Only **Vaultwarden** strictly requires browser-trusted HTTPS (Bitwarden clients block plain HTTP because WebCrypto APIs are unavailable on non-HTTPS origins). All other services run comfortably over HTTP inside your private LAN and encrypted Tailscale tunnel.
+Only **Vaultwarden** (WebCrypto) and **Actual Budget** (`SharedArrayBuffer` for SQLite WASM) strictly require browser-trusted HTTPS. All other services run comfortably over HTTP inside your private LAN and encrypted Tailscale tunnel.
 
 - **Local Clean URLs (`*.home.arpa`):**
   - Pi-hole v6 serves wildcard DNS via `FTLCONF_misc_dnsmasq_lines=address=/home.arpa/<SERVER_IP>`.
@@ -105,6 +107,7 @@ Separating app state (`APPDATA_ROOT`) from bulk files (`DATA_ROOT`) lets the ser
 │   ├── pihole/etc-pihole/
 │   ├── caddy/{data,config}/
 │   ├── vaultwarden/        # db.sqlite3 + attachments + RSA keys
+│   ├── actual/             # account.sqlite + user-files/ sync budgets
 │   ├── navidrome/
 │   ├── slskd/
 │   ├── cratedrop/{data,config}/ # SQLite job DB + optional cookies.txt

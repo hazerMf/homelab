@@ -5,9 +5,9 @@
 # port 80 on LAN and Tailscale.
 #
 # SECURITY NOTE:
-# Vaultwarden is intentionally NOT listed here. Bitwarden clients require
-# trusted HTTPS, so Vaultwarden is served exclusively via `tailscale serve`
-# on https://<machine>.<tailnet>.ts.net.
+# Vaultwarden and Actual Budget are intentionally NOT listed here. Both require
+# trusted HTTPS (WebCrypto / SharedArrayBuffer), so they are served exclusively
+# via `tailscale serve` on https://<machine>.<tailnet>.ts.net (:443 and :5006).
 # =============================================================================
 
 {

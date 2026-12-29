@@ -86,6 +86,7 @@ print_summary() {
   printf '  Dockge (Stacks UI)   : http://dockge.%s\n' "${LOCAL_DOMAIN}"
   printf '  Pi-hole Admin        : http://pihole.%s\n' "${LOCAL_DOMAIN}"
   printf '  Vaultwarden (HTTPS)  : https://<machine>.<tailnet>.ts.net\n'
+  printf '  Actual Budget (HTTPS): https://<machine>.<tailnet>.ts.net:%s\n' "${ACTUAL_PORT}"
   printf '  Secrets & Config     : %s\n' "${ENV_FILE}"
   printf '==================================================================\n'
   printf 'Tip: Run `./homelab.sh doctor` to verify DNS, Tailscale, and container health.\n\n'

@@ -152,6 +152,7 @@ class TestScriptBehavior(unittest.TestCase):
             for rel in (
                 "pihole/etc-pihole",
                 "vaultwarden",
+                "actual",
                 "navidrome",
                 "slskd",
                 "cratedrop/data",
@@ -551,11 +552,12 @@ class TestScriptBehavior(unittest.TestCase):
             check_conn.close()
             self.assertEqual(rows, [("1", "homelab-secret-entry")])
 
-            # Verify restic init, backup (with live DB excluded), and forget --prune ran
+            # Verify restic init, backup (with live DBs excluded), and forget --prune ran
             rcalls = restic_calls.read_text(encoding="utf-8")
             self.assertIn("restic init", rcalls)
             self.assertIn("restic backup", rcalls)
             self.assertIn("vaultwarden/db.sqlite3*", rcalls)
+            self.assertIn("actual/account.sqlite*", rcalls)
             self.assertIn("restic forget --prune", rcalls)
 
     def test_load_env_resilient_to_crlf_windows_edits(self) -> None:

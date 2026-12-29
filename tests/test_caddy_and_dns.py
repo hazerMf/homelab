@@ -25,15 +25,20 @@ class TestCaddyAndDns(unittest.TestCase):
         text = CADDYFILE.read_text(encoding="utf-8")
         self.assertIn("auto_https off", text, "Caddyfile must disable auto_https for local HTTP *.home.arpa")
 
-    def test_caddy_does_not_expose_vaultwarden_over_http(self) -> None:
+    def test_caddy_does_not_expose_https_only_apps_over_http(self) -> None:
         text = CADDYFILE.read_text(encoding="utf-8")
         non_comment = "\n".join(
             line for line in text.splitlines() if not line.strip().startswith("#")
-        )
+        ).lower()
         self.assertNotIn(
             "vaultwarden",
-            non_comment.lower(),
+            non_comment,
             "SECURITY: Vaultwarden must NOT be routed via HTTP in Caddyfile",
+        )
+        self.assertNotIn(
+            "actual-server",
+            non_comment,
+            "SECURITY: Actual Budget must NOT be routed via HTTP in Caddyfile (requires HTTPS for SharedArrayBuffer)",
         )
 
     def test_caddy_upstreams_match_compose_containers(self) -> None:

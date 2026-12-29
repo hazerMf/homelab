@@ -48,7 +48,7 @@
     <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
         <button data-tab="url" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium bg-sky-500 text-slate-950">URL Mode</button>
-        <button data-tab="search" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Album Search</button>
+        <button data-tab="search" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Search (Albums &amp; Songs)</button>
         <button data-tab="inbox" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Inbox &amp; FLAC ZIP</button>
       </div>
 
@@ -67,20 +67,27 @@
         </p>
       </form>
 
-      <!-- Tab 2: Album Search Mode -->
+      <!-- Tab 2: Search Mode (Albums & Songs) -->
       <div id="search-panel" data-panel="search" class="tab-panel hidden space-y-4">
         <form id="search-form" class="flex flex-col sm:flex-row gap-2">
           <input id="search-input" type="text" required
-            placeholder="Artist - Album (e.g., Nujabes - Modal Soul)"
+            placeholder="Search any song, album, or artist (e.g., Nujabes Feather, Discovery, Modal Soul)..."
             class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-400" />
           <button type="submit" class="px-5 py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition">
             Search
           </button>
         </form>
-        <div class="flex flex-wrap gap-4 text-xs text-slate-300">
-          <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="slskd" {{ 'checked' if slskd_configured else '' }} /> slskd (Soulseek FLAC)</label>
-          <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="archive" checked /> Internet Archive (FLAC)</label>
-          <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="ytmusic" checked /> YouTube Music</label>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-xs">
+            <button type="button" data-kind="all" class="kind-btn px-3 py-1.5 rounded-md font-medium bg-sky-500 text-slate-950">All</button>
+            <button type="button" data-kind="albums" class="kind-btn px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white">Albums</button>
+            <button type="button" data-kind="songs" class="kind-btn px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white">Songs</button>
+          </div>
+          <div class="flex flex-wrap gap-4 text-xs text-slate-300">
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="ytmusic" checked /> YT Music</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="slskd" {{ 'checked' if slskd_configured else '' }} /> slskd (FLAC)</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="src-chk accent-sky-400" value="archive" checked /> Archive.org (FLAC)</label>
+          </div>
         </div>
         <div id="search-results" class="space-y-2"></div>
       </div>

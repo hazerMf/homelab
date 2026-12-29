@@ -6,11 +6,11 @@ This file is the canonical contract for any human developer or AI coding agent r
 
 ## 1. Mission & Design Philosophy
 
-- **100% Local + Tailscale, Zero Custom Domain:** Services use `http://<app>.home.arpa` via Pi-hole + Caddy on LAN/Tailscale. Only **Vaultwarden** requires trusted HTTPS, which is provided for free via `tailscale serve` (`https://<machine>.<tailnet>.ts.net`).
+- **100% Local + Tailscale, Zero Custom Domain:** Services use `http://<app>.home.arpa` via Pi-hole + Caddy on LAN/Tailscale. Only **Vaultwarden** and **Actual Budget** require trusted HTTPS (WebCrypto / `SharedArrayBuffer`), which is provided for free via `tailscale serve` (`https://<machine>.<tailnet>.ts.net` on `:443` and `:5006`).
 - **One-Command Idempotency:** Running `sudo ./homelab.sh up` on a fresh Debian/Ubuntu server—or re-running it on an existing server—must always converge safely without clobbering `.env` secrets or user data.
 - **Modular 3-Stack Architecture:**
   - `stacks/core/compose.yaml` — DNS & reverse proxy (`pihole`, `caddy`).
-  - `stacks/apps/compose.yaml` — User-facing applications (`vaultwarden`, `navidrome`, `slskd`, `cratedrop`, `syncthing`).
+  - `stacks/apps/compose.yaml` — User-facing applications (`vaultwarden`, `actual-server`, `navidrome`, `slskd`, `cratedrop`, `syncthing`).
   - `stacks/ops/compose.yaml` — Monitoring, dashboard, stack manager, update alerts & self-healing (`beszel`, `beszel-agent`, `homepage`, `uptime-kuma`, `dockge`, `diun`, `autoheal`).
 - **Shared External Network:** All stacks attach to the external Docker network `homelab_net` (created by `homelab.sh`), enabling independent stack restarts.
 
@@ -20,9 +20,10 @@ This file is the canonical contract for any human developer or AI coding agent r
 
 The automated test suite (`tests/`) enforces these invariants. Do not break them:
 
-1. **Vaultwarden Loopback-Only Binding:**
+1. **Vaultwarden & Actual Budget Loopback-Only Binding:**
    - `vaultwarden` MUST bind ONLY to `127.0.0.1:${VAULTWARDEN_PORT:-8080}:80`.
-   - NEVER expose `vaultwarden` on `0.0.0.0` or add an HTTP route for it in `stacks/core/caddy/Caddyfile`.
+   - `actual-server` MUST bind ONLY to `127.0.0.1:${ACTUAL_PORT:-5006}:5006`.
+   - NEVER expose `vaultwarden` or `actual-server` on `0.0.0.0` or add HTTP routes for them in `stacks/core/caddy/Caddyfile`.
 2. **Navidrome Read-Only Music Library:**
    - `navidrome` MUST mount `${DATA_ROOT}/music/library:/music:ro`.
    - `slskd` downloads MUST stay isolated in `${DATA_ROOT}/music/inbox` and `${DATA_ROOT}/music/incomplete`.

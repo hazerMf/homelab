@@ -40,6 +40,14 @@ Detailed reference for every host and containerized service in the homelab.
   4. Keep `VAULTWARDEN_ADMIN_TOKEN` empty unless actively administering the server.
   5. Test a restore from your encrypted Restic backup before migrating real passwords.
 
+### Actual Budget (`actual-server`)
+- **Image:** `docker.io/actualbudget/actual-server:latest`
+- **Role:** Self-hosted personal finance & envelope budgeting sync server (syncs your home PC Actual desktop app, web browsers, and mobile PWA).
+- **Ports:** `127.0.0.1:${ACTUAL_PORT:-5006}:5006` (**loopback-only**).
+- **Access URL:** `https://<machine>.<tailnet>.ts.net:5006` via `tailscale serve --https=5006` (trusted HTTPS required by browser `SharedArrayBuffer`).
+- **Data:** `${APPDATA_ROOT}/actual` (`account.sqlite` + `user-files/` budget sync blobs — Backup Tier 1, with safe online SQLite dump in `scripts/backup.sh`).
+- **Post-Install & PC Sync Steps:** See [Operations — Syncing Your Existing PC Actual Budget](./operations.md#5-syncing-your-existing-pc-actual-budget-to-the-server).
+
 ### Navidrome (`navidrome`)
 - **Image:** `deluan/navidrome:latest`
 - **Role:** Self-hosted music streaming server compatible with Subsonic mobile/desktop clients (Symfonium, Amperfy, Feishin).

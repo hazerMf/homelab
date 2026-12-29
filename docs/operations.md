@@ -101,7 +101,25 @@ To perform an **actual Vaultwarden restore** after a disaster:
 
 ---
 
-## 5. Setting Up Samba NAS Access
+## 5. Syncing Your Existing PC Actual Budget to the Server
+
+Actual Budget is local-first—moving your existing PC budget onto this sync server takes ~2 minutes and keeps your local data safe:
+
+1. **Take a safety export on your PC first:** In Actual Budget on your PC, open your budget → **Settings → Export data** and save the `.zip` somewhere safe.
+2. **Initialize the server password:** Open `https://<machine>.<tailnet>.ts.net:5006` (or `http://localhost:5006` if testing locally on the same PC) and set your Actual server password.
+3. **Connect your PC Actual app to the server:**
+   - In your PC Actual Budget app, click your budget name (top-left) → **Close File** (or **Settings → Syncing → Change Server**).
+   - Click **Start using a server**, enter `https://<machine>.<tailnet>.ts.net:5006`, and enter your server password.
+4. **Upload your existing local budget:**
+   - Re-open your existing local budget file on your PC (listed under local files), go to **Settings → Syncing**, and click **Enable syncing / Upload to server** (or use **Import my budget** with your `.zip` export).
+   - *(Optional)* Enable **End-to-End Encryption** in **Settings → Encryption** so even the server's stored files are encrypted with a separate key.
+5. **Sync other devices:** Open `https://<machine>.<tailnet>.ts.net:5006` on your phone/laptop over Tailscale, sign in with your server password, and download the synced budget.
+
+> **Backups:** `scripts/backup.sh` automatically takes a crash-consistent online SQLite dump of `${APPDATA_ROOT}/actual/account.sqlite` and includes `${APPDATA_ROOT}/actual/user-files/` in your daily encrypted Restic snapshots.
+
+---
+
+## 6. Setting Up Samba NAS Access
 
 After `sudo ./homelab.sh up`, create your SMB password once:
 ```bash
@@ -114,7 +132,7 @@ Connect from clients:
 
 ---
 
-## 5. Laptop-Specific Best Practices
+## 7. Laptop-Specific Best Practices
 
 If running on a repurposed laptop:
 - **Lid-close ignore** is enabled automatically by `scripts/bootstrap-host.sh` when a battery is detected (`LAPTOP_MODE=auto`).
@@ -123,13 +141,14 @@ If running on a repurposed laptop:
 
 ---
 
-## 6. Troubleshooting Quick Reference
+## 8. Troubleshooting Quick Reference
 
 | Symptom | Cause & Fix |
 |---|---|
 | Pi-hole fails to start: `port 53 address already in use` | `systemd-resolved` stub listener is active. Run `sudo ./scripts/bootstrap-host.sh` (ensures `DNSStubListener=no`) and check `sudo ss -tulpn \| grep :53`. |
 | `http://dash.home.arpa` doesn't resolve | Verify client DNS is set to `${SERVER_IP}` (or Tailscale Global DNS is set to your server's Tailscale IP). Test with `nslookup dash.home.arpa <SERVER_IP>`. |
 | Vaultwarden says "WebCrypto API is unavailable" | You accessed Vaultwarden over plain HTTP. Always use `https://<machine>.<tailnet>.ts.net` via `tailscale serve`. |
+| Actual Budget says `SharedArrayBuffer` is unavailable | You accessed Actual over plain HTTP (not `localhost` or HTTPS). Always use `https://<machine>.<tailnet>.ts.net:5006` via `tailscale serve` (or `http://localhost:5006` locally). |
 | `tailscale serve` fails with HTTPS error | Enable **MagicDNS** and **HTTPS Certificates** in Tailscale Admin → DNS, then re-run `sudo ./scripts/setup-tailscale.sh`. |
 | Permission denied writing to NAS / music folders | Verify `PUID`/`PGID` in `.env` match `id <SERVER_USER>` and re-run `sudo ./scripts/setup-storage.sh`. |
 | Beszel shows host offline | Copy the public key from Beszel UI → Add System (`/beszel_socket/beszel.sock`) into `BESZEL_AGENT_KEY` in `.env` and run `./homelab.sh up ops`. |

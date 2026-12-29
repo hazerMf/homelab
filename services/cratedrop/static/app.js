@@ -64,10 +64,27 @@
     refreshJobs();
   });
 
-  // --- Album Search Mode -----------------------------------------------------
+  // --- Search Mode (Albums & Songs) ------------------------------------------
+  let searchKind = 'all';
+
+  $$('.kind-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      searchKind = btn.dataset.kind;
+      $$('.kind-btn').forEach((b) => {
+        b.className = b.dataset.kind === searchKind
+          ? 'kind-btn px-3 py-1.5 rounded-md font-medium bg-sky-500 text-slate-950'
+          : 'kind-btn px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white';
+      });
+      if ($('#search-input').value.trim()) {
+        $('#search-form').dispatchEvent(new Event('submit'));
+      }
+    });
+  });
+
   $('#search-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const query = $('#search-input').value.trim();
+    if (!query) return;
     const sources = $$('.src-chk:checked').map((c) => c.value);
     const box = $('#search-results');
     box.innerHTML = '<div class="text-xs text-slate-400">Searching sources...</div>';
@@ -75,29 +92,50 @@
     const resp = await fetch('/api/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, sources }),
+      body: JSON.stringify({ query, kind: searchKind, sources }),
     });
     const data = await resp.json();
     if (!data.results || data.results.length === 0) {
-      box.innerHTML = '<div class="text-xs text-slate-400">No albums found. Try refining your query.</div>';
+      box.innerHTML = '<div class="text-xs text-slate-400">No matches found. Try fewer words or switch between All / Albums / Songs.</div>';
       return;
     }
 
-    box.innerHTML = data.results.map((r, idx) => `
-      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-lg p-3">
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="px-2 py-0.5 text-[10px] font-semibold uppercase rounded ${r.is_lossless ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300'}">${esc(r.source)}</span>
-            <span class="text-xs text-sky-300">${esc(r.quality_hint)}</span>
+    box.innerHTML = data.results.map((r, idx) => {
+      const isSong = r.kind === 'song';
+      const kindBadge = isSong
+        ? '<span class="px-2 py-0.5 text-[10px] font-semibold uppercase rounded bg-violet-500/20 text-violet-300">SONG</span>'
+        : '<span class="px-2 py-0.5 text-[10px] font-semibold uppercase rounded bg-sky-500/20 text-sky-300">ALBUM</span>';
+      const subtitle = isSong
+        ? `${esc(r.artist)}${r.album ? ` • ${esc(r.album)}` : ''}${r.year ? ` (${esc(r.year)})` : ''}`
+        : `${esc(r.artist)}${r.year ? ` (${esc(r.year)})` : ''}`;
+      const canFetchFullAlbum = isSong && r.source === 'ytmusic' && r.album_browse_id;
+      const primaryLabel = r.source === 'slskd'
+        ? 'Queue in slskd'
+        : (isSong ? 'Fetch Song' : 'Fetch Album');
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-lg p-3">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            ${r.thumbnail_url ? `<img src="${esc(r.thumbnail_url)}" alt="" class="w-12 h-12 rounded object-cover border border-slate-800 shrink-0 bg-slate-900" loading="lazy" />` : ''}
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${kindBadge}
+                <span class="px-2 py-0.5 text-[10px] font-semibold uppercase rounded ${r.is_lossless ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300'}">${esc(r.source)}</span>
+                <span class="text-xs text-slate-400">${esc(r.quality_hint)}</span>
+              </div>
+              <div class="text-sm font-medium text-white truncate mt-1">${esc(r.title)}</div>
+              <div class="text-xs text-slate-400 truncate">${subtitle}</div>
+            </div>
           </div>
-          <div class="text-sm font-medium text-white truncate mt-1">${esc(r.title)}</div>
-          <div class="text-xs text-slate-400 truncate">${esc(r.artist)} ${r.year ? `(${esc(r.year)})` : ''}</div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${canFetchFullAlbum ? `<button data-album-idx="${idx}" class="fetch-full-album-btn px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs">Full Album</button>` : ''}
+            <button data-result-idx="${idx}" class="fetch-result-btn px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs">
+              ${primaryLabel}
+            </button>
+          </div>
         </div>
-        <button data-result-idx="${idx}" class="fetch-result-btn px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs">
-          ${r.source === 'slskd' ? 'Queue in slskd' : 'Fetch'}
-        </button>
-      </div>
-    `).join('');
+      `;
+    }).join('');
 
     $$('.fetch-result-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -120,12 +158,34 @@
               album_artist: item.artist,
               album: item.album,
               year: item.year,
+              cover_url: item.thumbnail_url || '',
             }),
           });
           const job = await r.json();
           openJob(job.id);
           refreshJobs();
         }
+      });
+    });
+
+    $$('.fetch-full-album-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const item = data.results[Number(btn.dataset.albumIdx)];
+        const r = await fetch('/api/jobs/ytmusic-album', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            browse_id: item.album_browse_id,
+            album_artist: item.artist,
+            album: item.album,
+            year: item.year,
+            cover_url: item.thumbnail_url || '',
+          }),
+        });
+        if (!r.ok) return alert((await r.json()).detail || 'Failed to resolve full album');
+        const job = await r.json();
+        openJob(job.id);
+        refreshJobs();
       });
     });
   });

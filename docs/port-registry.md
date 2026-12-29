@@ -10,12 +10,15 @@ Single source of truth for all host ports, internal Docker ports, `*.home.arpa` 
 |---|---|---|---|---|
 | `0.0.0.0:53` | TCP + UDP | `pihole` | `core` | LAN & Tailscale DNS + ad-blocking |
 | `0.0.0.0:80` | TCP | `caddy` | `core` | Local HTTP reverse proxy (`*.home.arpa`) |
-| `127.0.0.1:8080` | TCP | `vaultwarden` | `apps` | Loopback-only target for `tailscale serve` HTTPS |
+| `127.0.0.1:8080` | TCP | `vaultwarden` | `apps` | Loopback-only target for `tailscale serve` HTTPS (:443) |
+| `127.0.0.1:5006` | TCP | `actual-server` | `apps` | Loopback-only target for `tailscale serve` HTTPS (:5006) |
+| `0.0.0.0:4533` | TCP | `navidrome` | `apps` | Direct Subsonic/Navidrome access (e.g., Substreamer over Tailscale IPv4) |
 | `0.0.0.0:50300` | TCP | `slskd` | `apps` | Soulseek peer listen port |
 | `0.0.0.0:22000` | TCP + UDP | `syncthing` | `apps` | Syncthing sync & QUIC protocol |
 | `0.0.0.0:21027` | UDP | `syncthing` | `apps` | Syncthing LAN discovery |
 | `0.0.0.0:445` | TCP | `smbd` | Host OS | Samba SMB/CIFS NAS shares |
 | `tailscale0:443` | TCP | `tailscale serve` | Host OS | Free Let's Encrypt HTTPS → `127.0.0.1:8080` (Vaultwarden) |
+| `tailscale0:5006` | TCP | `tailscale serve` | Host OS | Free Let's Encrypt HTTPS → `127.0.0.1:5006` (Actual Budget) |
 
 ---
 

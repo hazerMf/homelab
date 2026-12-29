@@ -8,7 +8,7 @@ Album-first music fetcher, zero-loss chapter/timestamp splitter, and Subsonic ta
 
 - **4 Acquisition Modes:**
   1. **URL Mode:** YouTube, YouTube Music, Bandcamp, SoundCloud, and Internet Archive (`archive.org`) via `yt-dlp`, preserving the best native audio stream (`FLAC > Opus/M4A > MP3`) with optional `cookies.txt` support.
-  2. **Album Search Mode:** Unified search across **slskd** (Soulseek lossless FLAC), **Internet Archive** (free lossless FLAC soundboards/albums), and **YouTube Music**, prioritizing complete lossless releases.
+  2. **Album Search Mode:** Unified search across **YouTube Music** (official multi-track `OLAK5uy_...` album playlists via `ytmusicapi`), **slskd** (Soulseek lossless FLAC), and **Internet Archive** (free lossless FLAC soundboards/albums), prioritizing lossless and complete multi-track albums.
   3. **Inbox Mode:** Loads albums downloaded by `slskd` (or dropped via Samba) from `/inbox` straight into the Review Card.
   4. **FLAC ZIP Upload:** Drag-and-drop Bandcamp, Qobuz, HDtracks, or CD-rip `.zip` archives directly from desktop or mobile browsers.
 - **Automatic Timestamp & Chapter Splitter:**
