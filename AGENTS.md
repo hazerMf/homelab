@@ -11,7 +11,7 @@ This file is the canonical contract for any human developer or AI coding agent r
 - **Modular 3-Stack Architecture:**
   - `stacks/core/compose.yaml` — DNS & reverse proxy (`pihole`, `caddy`).
   - `stacks/apps/compose.yaml` — User-facing applications (`vaultwarden`, `actual-server`, `navidrome`, `slskd`, `cratedrop`, `syncthing`).
-  - `stacks/ops/compose.yaml` — Monitoring, dashboard, stack manager, update alerts & self-healing (`beszel`, `beszel-agent`, `homepage`, `uptime-kuma`, `dockge`, `diun`, `autoheal`).
+  - `stacks/ops/compose.yaml` — Command center, monitoring, dashboard, stack manager, update alerts & self-healing (`magi-ui`, `beszel`, `beszel-agent`, `homepage`, `uptime-kuma`, `dockge`, `diun`, `autoheal`).
 - **Shared External Network:** All stacks attach to the external Docker network `homelab_net` (created by `homelab.sh`), enabling independent stack restarts.
 
 ---
@@ -60,6 +60,7 @@ The automated test suite (`tests/`) enforces these invariants. Do not break them
 | `scripts/backup.sh` | Safe online SQLite dump (Vaultwarden + Uptime Kuma) + encrypted Restic backup + retention pruning. |
 | `scripts/install-systemd.sh` | Renders `systemd/*` templates with actual `REPO_DIR` and enables timers. |
 | `services/cratedrop/` | Self-hosted FastAPI app (yt-dlp, ffmpeg splitter, Pillow square cover art, mutagen Subsonic tagger, Navidrome/slskd/Archive.org integration). |
+| `services/magi-ui/` | Self-hosted EVA-UI command center reading live Docker Engine, host psutil, Pi-hole v6, Navidrome, CrateDrop, Slskd, and Watchdog state/controls over SSE. |
 | `tests/run_tests.py` | Master test runner validating Compose, Caddy, Homepage, bash syntax, watchdog simulation, backup SQLite safety, CrateDrop tests, and docs sync. |
 
 ---

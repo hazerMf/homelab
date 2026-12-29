@@ -14,7 +14,11 @@
 	auto_https off
 }
 
-http://dash.{$LOCAL_DOMAIN:home.arpa}, http://{$LOCAL_DOMAIN:home.arpa} {
+http://dash.{$LOCAL_DOMAIN:home.arpa}, http://magi.{$LOCAL_DOMAIN:home.arpa}, http://{$LOCAL_DOMAIN:home.arpa} {
+	reverse_proxy magi-ui:8085
+}
+
+http://homepage.{$LOCAL_DOMAIN:home.arpa} {
 	reverse_proxy homepage:3000
 }
 

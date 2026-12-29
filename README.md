@@ -37,7 +37,8 @@ What `sudo ./homelab.sh up` does automatically (and safely on re-runs):
 
 | Service | URL | Purpose |
 |---|---|---|
-| **Homepage** | `http://dash.home.arpa` | Central dashboard & live container status |
+| **MAGI-OS** | `http://dash.home.arpa` (`http://magi.home.arpa`) | Centralized EVA-UI command center with live telemetry & app controls |
+| **Homepage** | `http://homepage.home.arpa` | Classic dashboard & bookmark launcher |
 | **Vaultwarden** | `https://<machine>.<tailnet>.ts.net` | Password manager (free trusted HTTPS via Tailscale Serve) |
 | **Actual Budget** | `https://<machine>.<tailnet>.ts.net:5006` | Personal finance sync server (free trusted HTTPS via Tailscale Serve) |
 | **Navidrome** | `http://music.home.arpa` | Music streaming server (Subsonic API) |
@@ -103,9 +104,10 @@ homelab/
 ├── stacks/
 │   ├── core/                   # Pi-hole v6 + Caddy (HTTP *.home.arpa)
 │   ├── apps/                   # Vaultwarden, Actual Budget, Navidrome, Slskd, CrateDrop, Syncthing
-│   └── ops/                    # Beszel, Homepage, Uptime Kuma, Dockge, DIUN, Autoheal
+│   └── ops/                    # MAGI-OS, Beszel, Homepage, Uptime Kuma, Dockge, DIUN, Autoheal
 ├── services/
-│   └── cratedrop/              # Custom self-hosted FastAPI music fetcher & Subsonic sanitizer
+│   ├── cratedrop/              # Custom self-hosted FastAPI music fetcher & Subsonic sanitizer
+│   └── magi-ui/                # Custom self-hosted EVA-UI live telemetry & control center
 ├── scripts/                    # Modular host bootstrap, storage, Tailscale, watchdog, backup
 ├── systemd/                    # Systemd service & timer templates (watchdog + backup)
 ├── configs/samba/              # Samba NAS share template

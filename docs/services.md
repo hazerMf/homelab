@@ -103,10 +103,16 @@ Detailed reference for every host and containerized service in the homelab.
 - **Connection:** Agent connects to Hub over a shared Unix socket (`/beszel_socket/beszel.sock`)—no TCP port exposed.
 - **Post-Install Steps:** Open `http://monitor.home.arpa`, create admin account, click **Add System**, enter `/beszel_socket/beszel.sock` as Host/IP, copy the SSH public key into `BESZEL_AGENT_KEY` in `.env`, then run `./homelab.sh up ops`.
 
+### MAGI-OS (`magi-ui`)
+- **Build:** `services/magi-ui/Dockerfile` (`homelab-magi-ui:local` — Python 3.12 + FastAPI + `httpx` + `psutil`, zero external CDN required)
+- **Role:** Centralized Evangelion / EVA-UI command center streaming live telemetry over SSE from Docker Engine, host CPU/RAM/disk/temp, Pi-hole v6, Navidrome, CrateDrop, Slskd, and Watchdog state—with interactive per-app ON/OFF, live container logs, Pi-hole pause, and CrateDrop quick-dispatch.
+- **Access URL:** `http://dash.home.arpa` and `http://magi.home.arpa` (internal `:8085`, proxied via Caddy).
+- **Mounts:** `/var/run/docker.sock`, `${APPDATA_ROOT}/watchdog:/watchdog/state` (shared with `scripts/watchdog.sh` and `./homelab.sh disable|enable`), plus read-only disk telemetry mounts for `${APPDATA_ROOT}` and `${DATA_ROOT}`.
+
 ### Homepage (`homepage`)
 - **Image:** `ghcr.io/gethomepage/homepage:latest`
-- **Role:** Central "monitoring page" / service launcher showing live Docker container status and system resources.
-- **Access URL:** `http://dash.home.arpa` (and `http://home.arpa`).
+- **Role:** Classic dashboard & service launcher showing live Docker container status and system resources.
+- **Access URL:** `http://homepage.home.arpa`.
 - **Config:** `stacks/ops/homepage/*.yaml` (Git-tracked).
 
 ### Uptime Kuma (`uptime-kuma`)

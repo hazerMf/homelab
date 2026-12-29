@@ -48,6 +48,11 @@
         container: actual-server
 
 - Monitoring & Ops:
+    - MAGI-OS:
+        icon: mdi-hexagon-multiple
+        href: http://magi.home.arpa
+        description: EVA-UI live command center & container controls
+        container: magi-ui
     - Beszel:
         icon: beszel.png
         href: http://monitor.home.arpa

@@ -122,6 +122,8 @@ command_exists() {
 resolve_watchdog_state_dir() {
   if [[ -n "${WATCHDOG_STATE_DIR:-}" ]]; then
     printf '%s\n' "${WATCHDOG_STATE_DIR}"
+  elif [[ -n "${APPDATA_ROOT:-}" ]]; then
+    printf '%s/watchdog\n' "${APPDATA_ROOT}"
   elif [[ "$(id -u)" -eq 0 ]]; then
     printf '/var/lib/homelab-watchdog\n'
   else

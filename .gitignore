@@ -8,6 +8,7 @@ stacks/*/.env
 # Runtime data / local backups if tested inside repo
 .runtime/
 backups/
+stacks/ops/homepage/logs/
 *.db
 *.sqlite3
 

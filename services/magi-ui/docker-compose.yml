@@ -1,0 +1,19 @@
+# Standalone MAGI-OS Docker Compose (for local preview outside the full homelab)
+services:
+  magi-ui:
+    build: .
+    container_name: magi-ui
+    restart: unless-stopped
+    ports:
+      - "${MAGI_PORT:-8085}:8085"
+    environment:
+      TZ: ${TZ:-UTC}
+      LOCAL_DOMAIN: ${LOCAL_DOMAIN:-home.arpa}
+      SERVER_IP: ${SERVER_IP:-192.168.1.50}
+      DOCKER_SOCKET: /var/run/docker.sock
+      WATCHDOG_STATE_DIR: /watchdog/state
+      HOST_APPDATA_PATH: /host/appdata
+      HOST_DATA_PATH: /host/data
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./state:/watchdog/state

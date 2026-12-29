@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAGI-OS // Homelab Command Center</title>
+  <link rel="stylesheet" href="/static/magi.css" />
+</head>
+<body>
+  <div id="root" class="eva-v5 eva-crt">
+    <!-- Top Command Bar + Boxed Tactical Nav Buttons -->
+    <header class="top-header">
+      <div class="container stack-2">
+        <div class="row-between">
+          <div class="row-wrap">
+            <span class="eva-serif bold c-amber" style="font-size:15px; letter-spacing:0.12em;">弐拾六</span>
+            <span class="bold c-amber glow-amber" style="font-size:15px; letter-spacing:0.12em;">MAGI-OS</span>
+            <span class="c-muted" style="border-left:1px solid rgba(255,149,0,0.3); padding-left:10px;">
+              HOMELAB COMMAND // {{ local_domain }}
+            </span>
+          </div>
+
+          <div class="row-wrap">
+            <span id="sse-badge" class="chip chip-mint">STREAM: LIVE</span>
+            <button id="crt-toggle" type="button" class="btn btn-sm">FX: CRT ON</button>
+            <span id="mode-pill" class="chip chip-mint">NOMINAL</span>
+            <button id="refresh-btn" type="button" class="btn btn-sm">SYNC NOW</button>
+          </div>
+        </div>
+
+        <nav class="grid-5">
+          <button data-tab="main" class="top-tab active">00 // OVERVIEW</button>
+          <button data-tab="core" class="top-tab">01 // CORE &amp; DNS</button>
+          <button data-tab="media" class="top-tab">02 // AUDIO &amp; CRATE</button>
+          <button data-tab="vault" class="top-tab">03 // VAULT &amp; ACTUAL</button>
+          <button data-tab="ops" class="top-tab">04 // MATRIX</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container stack-3" style="padding-top:12px;">
+      <!-- Sub-header Status Strip -->
+      <div class="eva-box" style="padding:8px 12px;">
+        <div class="row-between">
+          <div class="row-wrap">
+            <span class="c-amber bold">統合制御室</span>
+            <span class="c-white bold">NODE HOMELAB-01 — LIVE TELEMETRY</span>
+            <span class="c-muted">LAN {{ server_ip }} • *.{{ local_domain }}</span>
+          </div>
+          <div class="row-wrap">
+            <span id="chip-standby" class="chip">STANDBY</span>
+            <span id="chip-nominal" class="chip chip-mint">NOMINAL</span>
+            <span id="chip-critical" class="chip">CRITICAL</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- TAB 00: OVERVIEW                                                  -->
+      <!-- ================================================================= -->
+      <section id="pane-main" class="tab-pane stack-3">
+        <!-- Row 1: Uptime Box + 2x2 KPI Grid -->
+        <div class="grid-12">
+          <div class="eva-box eva-box-pad col-6" style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px;">
+            <div style="flex:1; min-width:220px; display:flex; flex-direction:column; justify-content:space-between;">
+              <div class="row-between c-amber" style="font-size:12px;">
+                <span>稼働時間 // HOST UPTIME</span>
+                <span id="host-cores-lbl" class="c-muted">-- CORES</span>
+              </div>
+              <div id="uptime-readout" class="uptime-big tabular c-amber glow-amber">00:00:00:00</div>
+              <div class="row-wrap" style="border-top:1px solid rgba(255,149,0,0.25); padding-top:8px;">
+                <span class="chip chip-mint">LAN {{ server_ip }}</span>
+                <span id="ts-chip" class="chip chip-cyan">TS SERVE</span>
+                <a id="link-homepage-top" href="http://homepage.{{ local_domain }}" target="_blank" rel="noopener" class="btn btn-sm">CLASSIC HOMEPAGE ↗</a>
+              </div>
+            </div>
+
+            <div style="min-width:170px; border:1px solid rgba(255,149,0,0.35); padding:10px; background:#000; display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+              <div class="row-between">
+                <div>
+                  <div class="c-amber bold">DOCKER // 接続</div>
+                  <div id="docker-conn-lbl" class="c-mint bold">CONNECTED</div>
+                </div>
+                <div id="power-hatch" class="hatch-amber"></div>
+              </div>
+              <div class="stack-2" style="border-top:1px solid rgba(255,149,0,0.25); padding-top:8px;">
+                <div class="row-between"><span class="c-muted">CORE</span><span id="cnt-core" class="c-mint bold">0/0</span></div>
+                <div class="row-between"><span class="c-muted">APPS</span><span id="cnt-apps" class="c-mint bold">0/0</span></div>
+                <div class="row-between"><span class="c-muted">OPS</span><span id="cnt-ops" class="c-mint bold">0/0</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-6 grid-kpi">
+            <div class="eva-box eva-box-pad" style="display:flex; flex-direction:column; justify-content:space-between;">
+              <div class="row-between"><span class="c-amber">SYNC HEALTH</span><span class="c-muted">同期率</span></div>
+              <div id="kpi-sync" class="kpi-val c-mint glow-mint tabular">--%</div>
+              <div id="kpi-sync-sub" class="c-muted">CONNECTING TO DOCKER...</div>
+            </div>
+
+            <div class="eva-box eva-box-pad" style="display:flex; flex-direction:column; justify-content:space-between;">
+              <div class="row-between"><span class="c-amber">DNS BLOCKED</span><span class="c-muted">遮断率</span></div>
+              <div id="kpi-dns" class="kpi-val c-amber tabular">--%</div>
+              <div id="kpi-dns-sub" class="c-muted">PI-HOLE V6 TELEMETRY</div>
+            </div>
+
+            <div class="eva-box eva-box-pad" style="display:flex; flex-direction:column; justify-content:space-between;">
+              <div class="row-between"><span class="c-amber">AUDIO PIPELINE</span><span class="c-muted">音源網</span></div>
+              <div id="kpi-media" class="kpi-val c-white tabular">--</div>
+              <div id="kpi-media-sub" class="c-muted">CRATEDROP + NAVIDROME</div>
+            </div>
+
+            <div class="eva-box eva-box-pad" style="display:flex; flex-direction:column; justify-content:space-between;">
+              <div class="row-between"><span class="c-amber">HOST MEMORY</span><span class="c-muted">主記憶</span></div>
+              <div id="kpi-ram" class="kpi-val c-cyan tabular">-- GB</div>
+              <div id="kpi-ram-sub" class="c-muted">RAM UTILIZATION</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Phase Harmonics (Left) + Pillar Meters & Solid Triad MAGI (Right) -->
+        <div class="grid-12">
+          <div class="eva-box col-6" style="display:flex; flex-direction:column;">
+            <div class="eva-box-header">
+              <span class="c-amber bold">PHASE HARMONICS // 同調波形</span>
+              <span id="phase-status" class="chip chip-mint tabular">LOCK ±1.5° // 同期</span>
+            </div>
+            <div class="eva-box-pad" style="flex:1; display:flex; flex-direction:column; justify-content:space-between;">
+              <div style="background:#000; border:1px solid rgba(255,149,0,0.2);">
+                <canvas id="harmonics-canvas" width="600" height="320" style="width:100%; height:295px; display:block;"></canvas>
+              </div>
+              <div class="row-between c-muted tabular" style="padding-top:8px; border-top:1px solid rgba(255,149,0,0.25);">
+                <span>-5</span><span>-4</span><span>-3</span><span>-2</span><span>-1</span>
+                <span class="c-amber bold">0</span>
+                <span>+1</span><span>+2</span><span>+3</span><span>+4</span><span>+5</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-6 stack-3">
+            <!-- Stacked Pillar System Meters -->
+            <div class="eva-box">
+              <div class="eva-box-header">
+                <span class="c-amber bold">SYSTEM METERS // 計器棒</span>
+                <span id="meter-meta-lbl" class="c-muted">80% LIMIT LINE</span>
+              </div>
+              <div class="eva-box-pad stack-3">
+                <div class="pillar-wrap">
+                  <div class="threshold-line"></div>
+                  <div id="pillar-meters" class="grid-pillars"></div>
+                </div>
+                <div class="stack-2">
+                  <div>
+                    <div class="row-between" style="margin-bottom:4px;">
+                      <span class="c-amber">CONTAINERS HEALTHY</span>
+                      <span id="strip-healthy-lbl" class="c-mint bold tabular">0/0</span>
+                    </div>
+                    <div class="strip-track"><div id="strip-healthy-bar" class="strip-fill" style="width:0%; background:#4ee89a;"></div></div>
+                  </div>
+                  <div>
+                    <div class="row-between" style="margin-bottom:4px;">
+                      <span class="c-amber">NAS STORAGE (/srv/data)</span>
+                      <span id="strip-nas-lbl" class="c-amber bold tabular">--</span>
+                    </div>
+                    <div class="strip-track"><div id="strip-nas-bar" class="strip-fill" style="width:0%; background:#ff9500;"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Solid-Fill MAGI Triad Consensus -->
+            <div class="eva-box">
+              <div class="eva-box-header">
+                <span class="c-amber bold">MAGI CONSENSUS // 三層決議</span>
+                <span class="c-muted">CLICK ANY BLOCK TO ENTER SECTOR</span>
+              </div>
+              <div class="eva-box-pad">
+                <svg viewBox="0 0 560 225" style="width:100%; height:auto; display:block; user-select:none;" role="img" aria-label="MAGI Triad Consensus">
+                  <text x="8" y="22" fill="#ff9500" font-size="14" font-weight="bold">CODE : 601</text>
+                  <text x="8" y="42" fill="#c78b3b" font-size="12">FILE : HOMELAB_SYS</text>
+                  <text x="8" y="58" fill="#c78b3b" font-size="12">STACKS : 3-TIER</text>
+                  <text id="svg-wd-txt" x="8" y="74" fill="#c78b3b" font-size="12">WATCHDOG : ACTIVE</text>
+                  <text x="8" y="90" fill="#c78b3b" font-size="12">PRIORITY : AAA</text>
+
+                  <text x="510" y="34" text-anchor="middle" fill="#ff9500" font-size="24" font-family="Georgia, serif" font-weight="bold">決議</text>
+                  <rect id="verdict-rect" x="466" y="46" width="88" height="24" fill="#000000" stroke="#4ee89a" stroke-width="1.5" />
+                  <text id="verdict-txt" x="510" y="62" text-anchor="middle" fill="#4ee89a" font-size="13" font-weight="bold">可決 3/3</text>
+
+                  <!-- Flush amber bus bars -->
+                  <rect x="284" y="94" width="12" height="22" fill="#6e2e00" stroke="#ff9500" stroke-width="1.2" />
+                  <polygon points="184,142 246,126 246,136 188,152" fill="#6e2e00" stroke="#ff9500" stroke-width="1.2" />
+                  <polygon points="334,126 396,142 392,152 334,136" fill="#6e2e00" stroke="#ff9500" stroke-width="1.2" />
+
+                  <!-- TOP: BALTHASAR-2 (CORE) -->
+                  <g class="triad-node" data-jump="core">
+                    <polygon id="triad-poly-core" points="200,10 380,10 380,68 352,96 228,96 200,68" fill="#4ee89a" stroke="#ff9500" stroke-width="2" />
+                    <text x="290" y="47" text-anchor="middle" fill="#000000" font-size="16" font-weight="bold" letter-spacing="1">BALTHASAR-2</text>
+                    <text id="triad-sub-core" x="290" y="68" text-anchor="middle" fill="#0a1f14" font-size="12" font-weight="bold">CORE // --</text>
+                  </g>
+                  <rect x="388" y="12" width="22" height="44" fill="#000000" stroke="#ff9500" stroke-width="1.2" />
+                  <text id="stamp-1-core" x="399" y="30" text-anchor="middle" fill="#4ee89a" font-size="12" font-weight="bold">可</text>
+                  <text id="stamp-2-core" x="399" y="47" text-anchor="middle" fill="#4ee89a" font-size="12" font-weight="bold">決</text>
+
+                  <!-- BOTTOM-LEFT: CASPER-3 (APPS) -->
+                  <g class="triad-node" data-jump="media">
+                    <polygon id="triad-poly-apps" points="36,132 168,132 198,162 198,214 36,214" fill="#4ee89a" stroke="#ff9500" stroke-width="2" />
+                    <text x="112" y="170" text-anchor="middle" fill="#000000" font-size="16" font-weight="bold" letter-spacing="1">CASPER-3</text>
+                    <text id="triad-sub-apps" x="112" y="191" text-anchor="middle" fill="#0a1f14" font-size="12" font-weight="bold">APPS // --</text>
+                  </g>
+                  <rect x="8" y="132" width="22" height="44" fill="#000000" stroke="#ff9500" stroke-width="1.2" />
+                  <text id="stamp-1-apps" x="19" y="150" text-anchor="middle" fill="#4ee89a" font-size="12" font-weight="bold">可</text>
+                  <text id="stamp-2-apps" x="19" y="167" text-anchor="middle" fill="#4ee89a" font-size="12" font-weight="bold">決</text>
+
+                  <!-- BOTTOM-RIGHT: MELCHIOR-1 (OPS) -->
+                  <g class="triad-node" data-jump="ops">
+                    <polygon id="triad-poly-ops" points="412,132 524,132 524,214 382,214 382,162" fill="#4ee89a" stroke="#ff9500" stroke-width="2" />
+                    <text x="456" y="170" text-anchor="middle" fill="#000000" font-size="16" font-weight="bold" letter-spacing="1">MELCHIOR-1</text>
+                    <text id="triad-sub-ops" x="456" y="191" text-anchor="middle" fill="#0a1f14" font-size="12" font-weight="bold">OPS // --</text>
+                  </g>
+                  <rect x="530" y="132" width="22" height="44" fill="#000000" stroke="#ff9500" stroke-width="1.2" />
+                  <text id="stamp-1-ops" x="541" y="150" text-anchor="middle" fill="#4ee89a" font-size="12" font-weight="bold">可</text>
+                  <text id="stamp-2-ops" x="541" y="167" text-anchor="middle" fill="#4ee89a" font-size="12" font-weight="bold">決</text>
+
+                  <!-- Center MAGI Hub -->
+                  <rect x="246" y="114" width="88" height="28" fill="#000000" stroke="#ff9500" stroke-width="2" />
+                  <text x="290" y="133" text-anchor="middle" fill="#ff9500" font-size="15" font-weight="bold" letter-spacing="3">MAGI</text>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Sector Telemetry Table + System Checks & Watchdog Log -->
+        <div class="grid-12">
+          <div class="eva-box col-7">
+            <div class="eva-box-header">
+              <span class="c-amber bold">SECTOR TELEMETRY // 各部門監視</span>
+              <span class="c-muted">CLICK ROW TO ENTER • ↗ OPENS NATIVE UI</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>CODE</th>
+                    <th>SECTOR</th>
+                    <th>LIVE METRIC</th>
+                    <th>STATUS</th>
+                    <th style="text-align:right;">NATIVE</th>
+                  </tr>
+                </thead>
+                <tbody id="sector-table"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="eva-box col-5">
+            <div class="eva-box-header">
+              <span class="c-amber bold">SYSTEM CHECKS // 確認項目</span>
+              <span id="checks-lbl" class="c-mint bold">LIVE</span>
+            </div>
+            <div class="eva-box-pad stack-2">
+              <div class="check-row">
+                <span><span id="chk-docker" class="dot-sq" style="background:#4ee89a;"></span>Docker Engine Socket</span>
+                <span class="c-muted">常駐確認</span>
+              </div>
+              <div class="check-row">
+                <span><span id="chk-pihole" class="dot-sq" style="background:#4ee89a;"></span>Pi-hole v6 DNS API</span>
+                <span class="c-muted">通信網</span>
+              </div>
+              <div class="check-row">
+                <span><span id="chk-media" class="dot-sq" style="background:#4ee89a;"></span>CrateDrop + Navidrome Pipeline</span>
+                <span class="c-muted">音源網</span>
+              </div>
+              <div class="check-row">
+                <span><span id="chk-wd" class="dot-sq" style="background:#4ee89a;"></span>Watchdog State Bridge</span>
+                <span class="c-muted">監視機構</span>
+              </div>
+              <div id="watchdog-log-box" class="log-box">
+                <div class="c-muted">Waiting for telemetry snapshot...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 01: CORE & DNS                                                -->
+      <!-- ================================================================= -->
+      <section id="pane-core" class="tab-pane hidden stack-3">
+        <div class="eva-box eva-box-pad row-between">
+          <div>
+            <div class="c-amber bold">SECTOR 01 // BALTHASAR-2</div>
+            <div class="c-white bold" style="font-size:15px;">Core Network, Pi-hole v6 &amp; Caddy Routes</div>
+          </div>
+          <div class="row-wrap">
+            <button id="dns-pause-btn" type="button" class="btn">PAUSE AD-BLOCKING (5M)</button>
+            <a id="link-pihole" href="http://pihole.{{ local_domain }}" target="_blank" rel="noopener" class="btn btn-solid">OPEN PI-HOLE ↗</a>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="eva-box eva-box-pad stack-2">
+            <div class="c-amber bold" style="border-bottom:1px solid rgba(255,149,0,0.3); padding-bottom:6px;">LIVE PI-HOLE V6 STATS</div>
+            <div class="grid-kpi">
+              <div class="eva-box eva-box-pad"><div class="c-muted">TOTAL QUERIES</div><div id="ph-total" class="kpi-val c-white tabular">--</div></div>
+              <div class="eva-box eva-box-pad"><div class="c-muted">BLOCKED</div><div id="ph-blocked" class="kpi-val c-amber tabular">--</div></div>
+              <div class="eva-box eva-box-pad"><div class="c-muted">BLOCKING</div><div id="ph-status" class="bold c-mint" style="margin-top:6px;">--</div></div>
+              <div class="eva-box eva-box-pad"><div class="c-muted">ACTIVE CLIENTS</div><div id="ph-clients" class="bold c-white" style="margin-top:6px;">--</div></div>
+            </div>
+          </div>
+
+          <div class="eva-box eva-box-pad stack-2">
+            <div class="c-amber bold" style="border-bottom:1px solid rgba(255,149,0,0.3); padding-bottom:6px;">ACTIVE CADDY ROUTES (:80)</div>
+            <div class="check-row"><span>dash.{{ local_domain }} / magi.{{ local_domain }}</span><span class="c-mint">→ magi-ui:8085</span></div>
+            <div class="check-row"><span>homepage.{{ local_domain }}</span><span class="c-mint">→ homepage:3000</span></div>
+            <div class="check-row"><span>music.{{ local_domain }}</span><span class="c-mint">→ navidrome:4533</span></div>
+            <div class="check-row"><span>crate.{{ local_domain }}</span><span class="c-mint">→ cratedrop:8000</span></div>
+            <div class="check-row"><span>dockge.{{ local_domain }}</span><span class="c-mint">→ dockge:5001</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 02: AUDIO & CRATEDROP                                         -->
+      <!-- ================================================================= -->
+      <section id="pane-media" class="tab-pane hidden stack-3">
+        <div class="eva-box eva-box-pad row-between">
+          <div>
+            <div class="c-amber bold">SECTOR 02 // CASPER-3</div>
+            <div class="c-white bold" style="font-size:15px;">Audio Pipeline: CrateDrop, Navidrome, Slskd &amp; Syncthing</div>
+          </div>
+          <div class="row-wrap">
+            <a id="link-music" href="http://music.{{ local_domain }}" target="_blank" rel="noopener" class="btn">NAVIDROME ↗</a>
+            <a id="link-crate" href="http://crate.{{ local_domain }}" target="_blank" rel="noopener" class="btn btn-solid">CRATEDROP ↗</a>
+            <a id="link-slskd" href="http://slskd.{{ local_domain }}" target="_blank" rel="noopener" class="btn">SLSKD ↗</a>
+            <a id="link-sync" href="http://sync.{{ local_domain }}" target="_blank" rel="noopener" class="btn">SYNCTHING ↗</a>
+          </div>
+        </div>
+
+        <div class="grid-12">
+          <div class="eva-box eva-box-pad col-7 stack-2">
+            <div class="c-amber bold" style="border-bottom:1px solid rgba(255,149,0,0.3); padding-bottom:6px;">LIVE CRATEDROP QUICK-DISPATCH</div>
+            <form id="crate-form" class="row-wrap">
+              <input id="crate-url" type="url" class="input" required placeholder="Paste YouTube, Bandcamp, SoundCloud, or Archive.org album URL..." />
+              <button type="submit" class="btn btn-solid">DISPATCH TO CRATEDROP</button>
+            </form>
+            <div id="crate-status-box" class="log-box">
+              <div class="c-muted">Loading CrateDrop live queue &amp; inbox...</div>
+            </div>
+          </div>
+
+          <div class="eva-box eva-box-pad col-5 stack-2">
+            <div class="c-amber bold" style="border-bottom:1px solid rgba(255,149,0,0.3); padding-bottom:6px;">NAVIDROME &amp; SLSKD STATUS</div>
+            <div id="media-readout" class="stack-2 c-muted">Loading media telemetry...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 03: VAULT & ACTUAL BUDGET                                     -->
+      <!-- ================================================================= -->
+      <section id="pane-vault" class="tab-pane hidden stack-3">
+        <div class="eva-box eva-box-pad row-between">
+          <div>
+            <div class="c-cyan bold">SECTOR 03 // TAILSCALE SERVE HTTPS</div>
+            <div class="c-white bold" style="font-size:15px;">Vaultwarden &amp; Actual Budget (Loopback-Only HTTPS)</div>
+          </div>
+          <span class="chip chip-cyan">LOOPBACK + TAILSCALE HTTPS</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="eva-box eva-box-pad stack-2">
+            <div class="row-between">
+              <span class="c-white bold" style="font-size:14px;">VAULTWARDEN</span>
+              <span id="vw-state-chip" class="chip chip-cyan">HTTPS :443</span>
+            </div>
+            <div class="c-muted">Bound strictly to <code>127.0.0.1:8080</code> behind Tailscale Serve Let's Encrypt HTTPS.</div>
+            <div class="row-between" style="border-top:1px solid rgba(255,149,0,0.2); padding-top:8px;">
+              <span id="vw-status-txt" class="c-mint">Checking container...</span>
+              <a id="link-vault" href="#" target="_blank" rel="noopener" class="btn btn-cyan">OPEN VAULTWARDEN ↗</a>
+            </div>
+          </div>
+
+          <div class="eva-box eva-box-pad stack-2">
+            <div class="row-between">
+              <span class="c-white bold" style="font-size:14px;">ACTUAL BUDGET SERVER</span>
+              <span id="ab-state-chip" class="chip chip-cyan">HTTPS :{{ actual_port }}</span>
+            </div>
+            <div class="c-muted">Bound strictly to <code>127.0.0.1:{{ actual_port }}</code> with trusted HTTPS for browser <code>SharedArrayBuffer</code> &amp; PC sync.</div>
+            <div class="row-between" style="border-top:1px solid rgba(255,149,0,0.2); padding-top:8px;">
+              <span id="ab-status-txt" class="c-mint">Checking container...</span>
+              <a id="link-actual" href="#" target="_blank" rel="noopener" class="btn btn-cyan">OPEN ACTUAL BUDGET ↗</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 04: LIVE CONTAINER & WATCHDOG MATRIX                          -->
+      <!-- ================================================================= -->
+      <section id="pane-ops" class="tab-pane hidden stack-3">
+        <div class="eva-box eva-box-pad row-between">
+          <div>
+            <div class="c-mint bold">SECTOR 04 // MELCHIOR-1</div>
+            <div class="c-white bold" style="font-size:15px;">Live Container &amp; Watchdog Control Matrix</div>
+          </div>
+          <div class="row-wrap">
+            <a id="link-dockge" href="http://dockge.{{ local_domain }}" target="_blank" rel="noopener" class="btn btn-solid">DOCKGE ↗</a>
+            <a id="link-monitor" href="http://monitor.{{ local_domain }}" target="_blank" rel="noopener" class="btn">BESZEL ↗</a>
+            <a id="link-kuma" href="http://kuma.{{ local_domain }}" target="_blank" rel="noopener" class="btn">UPTIME KUMA ↗</a>
+            <a id="link-homepage" href="http://homepage.{{ local_domain }}" target="_blank" rel="noopener" class="btn">HOMEPAGE ↗</a>
+          </div>
+        </div>
+
+        <div class="eva-box table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>CONTAINER</th>
+                <th>TRIAD CORE</th>
+                <th>STATE</th>
+                <th>CPU / MEM</th>
+                <th>WATCHDOG</th>
+                <th style="text-align:right;">ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Live Container Logs Modal -->
+    <div id="logs-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="eva-box-header">
+          <span id="logs-modal-title" class="c-amber bold">CONTAINER LOGS</span>
+          <button id="logs-modal-close" type="button" class="btn btn-sm btn-red">CLOSE [ESC]</button>
+        </div>
+        <pre id="logs-modal-body" class="modal-pre">Loading logs...</pre>
+      </div>
+    </div>
+
+    <!-- Action Feedback Toast -->
+    <div id="toast" class="toast hidden">
+      <div id="toast-title" class="c-amber bold">MAGI-OS</div>
+      <div id="toast-body" class="c-white" style="margin-top:3px;"></div>
+    </div>
+  </div>
+
+  <script src="/static/magi.js"></script>
+</body>
+</html>

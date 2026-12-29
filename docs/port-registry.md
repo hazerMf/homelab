@@ -28,7 +28,8 @@ All routes below resolve via Pi-hole wildcard DNS (`address=/home.arpa/<SERVER_I
 
 | Local URL | Upstream Target (`homelab_net`) | Service |
 |---|---|---|
-| `http://dash.home.arpa` (and `http://home.arpa`) | `homepage:3000` | Homepage |
+| `http://dash.home.arpa` (`http://magi.home.arpa`, `http://home.arpa`) | `magi-ui:8085` | MAGI-OS (Central EVA-UI) |
+| `http://homepage.home.arpa` | `homepage:3000` | Homepage (Classic) |
 | `http://music.home.arpa` | `navidrome:4533` | Navidrome |
 | `http://crate.home.arpa` | `cratedrop:8000` | CrateDrop |
 | `http://slskd.home.arpa` | `slskd:5030` | Slskd |
@@ -48,4 +49,4 @@ All routes below resolve via Pi-hole wildcard DNS (`address=/home.arpa/<SERVER_I
 | HTTP `http://navidrome:4533/rest/startScan` | `cratedrop` → `navidrome` | Subsonic API scan trigger after album import |
 | HTTP `http://slskd:5030/api/v0/*` | `cratedrop` → `slskd` | Soulseek lossless FLAC album search & queue (`X-API-Key`) |
 | `/var/run/docker.sock` (`:ro`) | `homepage`, `uptime-kuma`, `diun`, `beszel-agent` | Read-only container inspection |
-| `/var/run/docker.sock` (`:rw`) | `autoheal`, `dockge` | Automatic restart of unhealthy containers (`autoheal`) and web stack management (`dockge`) |
+| `/var/run/docker.sock` (`:rw`) | `autoheal`, `dockge`, `magi-ui` | Unhealthy restart (`autoheal`), web stack manager (`dockge`), and live telemetry/control (`magi-ui`) |

@@ -76,7 +76,8 @@ print_summary() {
   printf '\n'
   log_ok "Homelab is up!"
   printf '==================================================================\n'
-  printf '  Dashboard (Homepage) : http://dash.%s\n' "${LOCAL_DOMAIN}"
+  printf '  MAGI-OS (Command)    : http://dash.%s (or http://magi.%s)\n' "${LOCAL_DOMAIN}" "${LOCAL_DOMAIN}"
+  printf '  Homepage (Classic)   : http://homepage.%s\n' "${LOCAL_DOMAIN}"
   printf '  Navidrome (Music)    : http://music.%s\n' "${LOCAL_DOMAIN}"
   printf '  CrateDrop (Fetcher)  : http://crate.%s\n' "${LOCAL_DOMAIN}"
   printf '  Slskd (Soulseek)     : http://slskd.%s\n' "${LOCAL_DOMAIN}"

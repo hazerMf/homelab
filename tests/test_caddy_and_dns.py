@@ -68,7 +68,7 @@ class TestCaddyAndDns(unittest.TestCase):
                 registry_text,
                 f"Caddy route '{url}' is missing from docs/port-registry.md",
             )
-            if sub != "dash":
+            if sub not in {"dash", "homepage"}:
                 self.assertIn(
                     url,
                     homepage_text,

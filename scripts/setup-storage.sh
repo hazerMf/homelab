@@ -28,6 +28,7 @@ APPDATA_DIRS=(
   "${APPDATA_ROOT}/beszel/socket"
   "${APPDATA_ROOT}/uptime-kuma"
   "${APPDATA_ROOT}/dockge"
+  "${APPDATA_ROOT}/watchdog"
   "${APPDATA_ROOT}/diun"
 )
 

@@ -1,9 +1,10 @@
 # =============================================================================
 # Operations & Observability Stack
 # =============================================================================
+# - MAGI-OS: centralized EVA-UI command center with live telemetry & app controls
 # - Beszel + Beszel-Agent: lightweight host & Docker monitoring (replaces Zabbix)
 # - Dockge: web UI for viewing, editing, and starting/stopping Compose stacks
-# - Homepage: central dashboard / monitoring page
+# - Homepage: classic dashboard / launcher (http://homepage.home.arpa)
 # - Uptime Kuma: endpoint & container uptime alerting
 # - DIUN: safe image update notifier (replaces archived Watchtower)
 # - Autoheal: restarts containers marked `autoheal=true` when healthcheck fails
@@ -48,6 +49,47 @@ services:
       diun.enable: "true"
       homelab.stack: "ops"
 
+  magi-ui:
+    build: ../../services/magi-ui
+    image: homelab-magi-ui:local
+    container_name: magi-ui
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      LOCAL_DOMAIN: ${LOCAL_DOMAIN:-home.arpa}
+      SERVER_IP: ${SERVER_IP:-192.168.1.50}
+      TAILSCALE_DOMAIN: ${TAILSCALE_DOMAIN:-}
+      ACTUAL_PORT: ${ACTUAL_PORT:-5006}
+      DOCKER_SOCKET: /var/run/docker.sock
+      WATCHDOG_STATE_DIR: /watchdog/state
+      WATCHDOG_DISABLED_CONTAINERS: ${WATCHDOG_DISABLED_CONTAINERS:-}
+      HOST_APPDATA_PATH: /host/appdata
+      HOST_DATA_PATH: /host/data
+      PIHOLE_URL: http://pihole:80
+      PIHOLE_PASSWORD: ${PIHOLE_PASSWORD:-}
+      NAVIDROME_URL: http://navidrome:4533
+      NAVIDROME_USER: ${NAVIDROME_USER:-}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      CRATEDROP_URL: http://cratedrop:8000
+      SLSKD_URL: http://slskd:5030
+      SLSKD_API_KEY: ${SLSKD_API_KEY:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${APPDATA_ROOT:-/srv/appdata}/watchdog:/watchdog/state
+      - ${APPDATA_ROOT:-/srv/appdata}:/host/appdata:ro
+      - ${DATA_ROOT:-/srv/data}:/host/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8085/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    labels:
+      autoheal: "true"
+      homelab.stack: "ops"
+    networks:
+      - homelab_net
+
   homepage:
     image: ghcr.io/gethomepage/homepage:latest
     container_name: homepage
@@ -55,7 +97,7 @@ services:
     environment:
       TZ: ${TZ:-UTC}
       # Omit PUID/PGID so Homepage can read /var/run/docker.sock (owned by root:root on Docker Desktop / root:docker on Linux)
-      HOMEPAGE_ALLOWED_HOSTS: "dash.${LOCAL_DOMAIN:-home.arpa},${LOCAL_DOMAIN:-home.arpa},localhost:3000,127.0.0.1:3000"
+      HOMEPAGE_ALLOWED_HOSTS: "homepage.${LOCAL_DOMAIN:-home.arpa},dash.${LOCAL_DOMAIN:-home.arpa},${LOCAL_DOMAIN:-home.arpa},localhost:3000,127.0.0.1:3000"
     volumes:
       - ./homepage:/app/config
       - /var/run/docker.sock:/var/run/docker.sock:ro

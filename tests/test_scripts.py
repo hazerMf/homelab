@@ -161,6 +161,7 @@ class TestScriptBehavior(unittest.TestCase):
                 "beszel/socket",
                 "uptime-kuma",
                 "dockge",
+                "watchdog",
                 "diun",
             ):
                 self.assertTrue((appdata / rel).is_dir(), f"Missing appdata dir: {rel}")

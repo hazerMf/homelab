@@ -22,6 +22,7 @@ CRITICAL_HEALTHCHECK_SERVICES = {
     "cratedrop",
     "syncthing",
     "beszel",
+    "magi-ui",
     "homepage",
     "uptime-kuma",
     "dockge",
@@ -71,7 +72,7 @@ class TestComposeStacks(unittest.TestCase):
         expected = {
             "core": {"pihole", "caddy"},
             "apps": {"vaultwarden", "actual-server", "navidrome", "slskd", "cratedrop", "syncthing"},
-            "ops": {"beszel", "beszel-agent", "homepage", "uptime-kuma", "dockge", "diun", "autoheal"},
+            "ops": {"magi-ui", "beszel", "beszel-agent", "homepage", "uptime-kuma", "dockge", "diun", "autoheal"},
         }
         for stack, expected_svcs in expected.items():
             actual = set(self.rendered[stack]["services"].keys())
@@ -158,11 +159,31 @@ class TestComposeStacks(unittest.TestCase):
         )
         self.assertEqual(cd.get("ports", []), [], "cratedrop must stay internal on homelab_net behind Caddy")
 
+    def test_magi_ui_is_local_build_and_not_diun_watched(self) -> None:
+        mg = self.rendered["ops"]["services"]["magi-ui"]
+        self.assertIn("build", mg, "magi-ui must build from services/magi-ui")
+        self.assertNotIn(
+            "diun.enable",
+            mg.get("labels", {}),
+            "Locally built magi-ui image must NOT enable diun registry polling",
+        )
+        self.assertEqual(mg.get("ports", []), [], "magi-ui must stay internal on homelab_net behind Caddy")
+
     def test_standalone_cratedrop_compose_renders_cleanly(self) -> None:
         standalone = REPO_DIR / "services" / "cratedrop" / "docker-compose.yml"
         env_ex = REPO_DIR / "services" / "cratedrop" / ".env.example"
         proc = subprocess.run(
             ["docker", "compose", "--env-file", str(env_ex), "-f", str(standalone), "config", "--quiet"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_standalone_magi_ui_compose_renders_cleanly(self) -> None:
+        standalone = REPO_DIR / "services" / "magi-ui" / "docker-compose.yml"
+        proc = subprocess.run(
+            ["docker", "compose", "-f", str(standalone), "config", "--quiet"],
             capture_output=True,
             text=True,
             check=False,

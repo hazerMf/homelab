@@ -32,6 +32,7 @@ flowchart TD
                 ST["Syncthing (:8384, :22000)"]
             end
             subgraph Ops["stacks/ops"]
+                MG["MAGI-OS (:8085 EVA-UI)"]
                 BZ["Beszel (:8090) + Agent (Unix sock)"]
                 HP["Homepage (:3000)"]
                 UK["Uptime Kuma (:3001)"]
@@ -62,6 +63,7 @@ flowchart TD
     CD -.->|"startScan API"| ND
     CD -.->|"FLAC search API"| SL
     Caddy --> ST
+    Caddy --> MG
     Caddy --> BZ
     Caddy --> HP
     Caddy --> UK
@@ -146,6 +148,6 @@ Separating app state (`APPDATA_ROOT`) from bulk files (`DATA_ROOT`) lets the ser
 
 - **Zero public ports opened** on your home router (except optionally TCP `50300` if you want active inbound Soulseek peer connections).
 - **Host-native Tailscale** keeps SSH and recovery accessible even if Docker breaks.
-- **Read-only Docker socket** (`:ro`) for Homepage, Uptime Kuma, DIUN, and Beszel-Agent (only `autoheal` and `dockge` have write access to manage/restart containers).
+- **Read-only Docker socket** (`:ro`) for Homepage, Uptime Kuma, DIUN, and Beszel-Agent (only `autoheal`, `dockge`, and `magi-ui` have write access to manage/restart containers).
 - **Beszel Unix Socket** (`/beszel_socket/beszel.sock`) connects `beszel-agent` to `beszel` without exposing a host TCP port.
 - **No blind auto-updates** (DIUN notifies; you update deliberately with `./homelab.sh pull` after verifying backups).
